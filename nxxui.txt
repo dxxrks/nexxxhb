@@ -662,21 +662,98 @@ UserInputService.InputBegan:Connect(function(input, processed)
     end
 end)
 
--- Drag window from the top area.
-local dragging, dragStart, startPos = false, nil, nil
+-- Touch/mouse window movement and bottom-left resize grip.
+-- Drag the header to move the open window.
+local dragging, dragStart, dragOrigin = false, nil, nil
+local dragInputType
+
 topbar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = shell.Position
+        dragOrigin = shell.AbsolutePosition
+        dragInputType = input.UserInputType
     end
 end)
+
+-- Bottom-left grip: drag left/right for width and up/down for height.
+local resizeGrip = make("TextButton", {
+    Name = "ResizeGrip",
+    AnchorPoint = Vector2.new(0, 1),
+    Position = UDim2.new(0, 7, 1, -7),
+    Size = UDim2.fromOffset(30, 30),
+    BackgroundColor3 = COLORS.card2,
+    BackgroundTransparency = 0.08,
+    Text = "⌟",
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+    TextColor3 = COLORS.accent,
+    AutoButtonColor = false,
+    ZIndex = 15,
+}, shell)
+corner(resizeGrip, 9)
+stroke(resizeGrip, COLORS.stroke, 0.2, 1)
+
+local resizing, resizeStart, resizeSize, resizePos, resizeRight, resizeBottom = false, nil, nil, nil, nil, nil
+local resizeInputType
+resizeGrip.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        resizing = true
+        resizeStart = input.Position
+        resizeSize = shell.AbsoluteSize
+        resizePos = shell.AbsolutePosition
+        resizeRight = resizePos.X + resizeSize.X
+        resizeBottom = resizePos.Y + resizeSize.Y
+        resizeInputType = input.UserInputType
+    end
+end)
+
 UserInputService.InputChanged:Connect(function(input)
-    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+    local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
+    local isTouchMove = input.UserInputType == Enum.UserInputType.Touch
+
+    if dragging and ((dragInputType == Enum.UserInputType.MouseButton1 and isMouseMove)
+        or (dragInputType == Enum.UserInputType.Touch and isTouchMove)) then
         local delta = input.Position - dragStart
-        shell.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        local camera = workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+        local x = math.clamp(dragOrigin.X + delta.X, 0, viewport.X - shell.AbsoluteSize.X)
+        local y = math.clamp(dragOrigin.Y + delta.Y, 0, viewport.Y - shell.AbsoluteSize.Y)
+        shell.AnchorPoint = Vector2.new(0, 0)
+        shell.Position = UDim2.fromOffset(x, y)
+    end
+
+    if resizing and ((resizeInputType == Enum.UserInputType.MouseButton1 and isMouseMove)
+        or (resizeInputType == Enum.UserInputType.Touch and isTouchMove)) then
+        local delta = input.Position - resizeStart
+        local camera = workspace.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+        local minWidth = math.min(310, viewport.X - 24)
+        local minHeight = math.min(250, viewport.Y - 24)
+        local maxWidth = viewport.X - 16
+        local maxHeight = viewport.Y - 16
+
+        -- Moving the bottom-left grip left expands width; moving it down expands height.
+        local newWidth = math.clamp(resizeSize.X - delta.X, minWidth, maxWidth)
+        local newHeight = math.clamp(resizeSize.Y + delta.Y, minHeight, maxHeight)
+        local newX = math.clamp(resizeRight - newWidth, 8, math.max(8, viewport.X - newWidth - 8))
+        local newY = math.clamp(resizeBottom - newHeight, 8, math.max(8, viewport.Y - newHeight - 8))
+
+        shell.AnchorPoint = Vector2.new(0, 0)
+        shell.Size = UDim2.fromOffset(newWidth, newHeight)
+        shell.Position = UDim2.fromOffset(newX, newY)
     end
 end)
+
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+        resizing = false
+        dragStart, dragOrigin, dragInputType = nil, nil, nil
+        resizeStart, resizeSize, resizePos = nil, nil, nil
+        resizeRight, resizeBottom, resizeInputType = nil, nil, nil
+    end
 end)

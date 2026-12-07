@@ -131,10 +131,19 @@ local brandSub = make("TextLabel", {
     TextXAlignment = Enum.TextXAlignment.Left,
 }, sidebar)
 
-local nav = make("Frame", {
+local nav = make("ScrollingFrame", {
+    Name = "CategoryNavigation",
     Position = UDim2.new(0, 11, 0, 86),
     Size = UDim2.new(1, -22, 1, -151),
     BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 2,
+    ScrollBarImageColor3 = COLORS.accent,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ClipsDescendants = true,
 }, sidebar)
 make("UIListLayout", {
     Padding = UDim.new(0, 6),
@@ -551,13 +560,14 @@ for index, item in ipairs(categories) do
     local button = make("TextButton", {
         Name = item.name .. "Button",
         Size = UDim2.new(1, 0, 0, 38),
-        BackgroundColor3 = item.name == currentCategory and COLORS.card2 or COLORS.panel,
-        BackgroundTransparency = item.name == currentCategory and 0 or 1,
+        BackgroundColor3 = COLORS.card2,
+        BackgroundTransparency = item.name == currentCategory and 0.12 or 0.78,
         Text = "",
         AutoButtonColor = false,
         LayoutOrder = index,
     }, nav)
     corner(button, 10)
+    local navStroke = stroke(button, COLORS.stroke, item.name == currentCategory and 0.25 or 0.78, 1)
     local icon = make("TextLabel", {
         Position = UDim2.new(0, 11, 0, 0),
         Size = UDim2.fromOffset(24, 38),
@@ -576,16 +586,27 @@ for index, item in ipairs(categories) do
         TextSize = 11,
         TextColor3 = item.name == currentCategory and COLORS.text or COLORS.muted,
         TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
     }, button)
-    navButtons[item.name] = {button = button, icon = icon, label = label}
+    navButtons[item.name] = {button = button, icon = icon, label = label, stroke = navStroke}
     button.MouseButton1Click:Connect(function()
         currentCategory = item.name
         for category, refs in pairs(navButtons) do
             local active = category == currentCategory
-            refs.button.BackgroundTransparency = active and 0 or 1
-            refs.button.BackgroundColor3 = active and COLORS.card2 or COLORS.panel
-            refs.icon.TextColor3 = active and COLORS.text or COLORS.muted
-            refs.label.TextColor3 = active and COLORS.text or COLORS.muted
+            TweenService:Create(refs.button, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundTransparency = active and 0.12 or 0.78,
+                BackgroundColor3 = active and COLORS.accentSoft or COLORS.card2,
+            }):Play()
+            TweenService:Create(refs.stroke, TweenInfo.new(0.18), {
+                Transparency = active and 0.18 or 0.78,
+                Color = active and COLORS.accent or COLORS.stroke,
+            }):Play()
+            TweenService:Create(refs.icon, TweenInfo.new(0.18), {
+                TextColor3 = active and COLORS.text or COLORS.muted,
+            }):Play()
+            TweenService:Create(refs.label, TweenInfo.new(0.18), {
+                TextColor3 = active and COLORS.text or COLORS.muted,
+            }):Play()
         end
         buildCategory(item.name)
     end)
@@ -598,7 +619,7 @@ local function adapt()
     local camera = workspace.CurrentCamera
     if not camera then return end
     local viewport = camera.ViewportSize
-    if viewport.X < 720 then
+    if UserInputService.TouchEnabled or viewport.X < 720 then
         -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
         shell.Size = UDim2.new(0.64, 0, 0.90, 0)
         sidebar.Size = UDim2.new(0, 82, 1, 0)
@@ -612,13 +633,14 @@ local function adapt()
         brandSub.Size = UDim2.new(1, -14, 0, 14)
         nav.Position = UDim2.new(0, 5, 0, 66)
         nav.Size = UDim2.new(1, -10, 1, -125)
+        nav.ScrollBarThickness = 2
         account.Position = UDim2.new(0, 5, 1, -48)
         account.Size = UDim2.new(1, -10, 0, 36)
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = false
             refs.label.Position = UDim2.new(0, 4, 0, 0)
             refs.label.Size = UDim2.new(1, -7, 1, 0)
-            refs.label.TextSize = 9
+            refs.label.TextSize = 8
         end
         topbar.Position = UDim2.new(0, 13, 0, 10)
         topbar.Size = UDim2.new(1, -26, 0, 43)
@@ -631,18 +653,18 @@ local function adapt()
         reopen.Position = UDim2.new(1, -14, 1, -16)
     else
         shell.Size = UDim2.new(0.88, 0, 0.82, 0)
-        sidebar.Size = UDim2.new(0, 184, 1, 0)
-        content.Position = UDim2.new(0, 184, 0, 0)
-        content.Size = UDim2.new(1, -184, 1, 0)
+        sidebar.Size = UDim2.new(0, 150, 1, 0)
+        content.Position = UDim2.new(0, 150, 0, 0)
+        content.Size = UDim2.new(1, -150, 1, 0)
         brand.TextSize = 19
         brand.Position = UDim2.new(0, 20, 0, 18)
         brandSub.Position = UDim2.new(0, 21, 0, 48)
-        nav.Position = UDim2.new(0, 11, 0, 86)
-        nav.Size = UDim2.new(1, -22, 1, -151)
+        nav.Position = UDim2.new(0, 9, 0, 86)
+        nav.Size = UDim2.new(1, -18, 1, -151)
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = true
-            refs.label.Position = UDim2.new(0, 39, 0, 0)
-            refs.label.Size = UDim2.new(1, -48, 1, 0)
+            refs.label.Position = UDim2.new(0, 34, 0, 0)
+            refs.label.Size = UDim2.new(1, -41, 1, 0)
             refs.label.TextSize = 11
         end
         grid.CellSize = UDim2.new(0.5, -8, 0, 250)

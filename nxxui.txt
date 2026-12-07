@@ -58,7 +58,9 @@ local bg = make("Frame", {
     Name = "Backdrop",
     Size = UDim2.fromScale(1, 1),
     BackgroundColor3 = COLORS.backdrop,
+    BackgroundTransparency = 1,
     BorderSizePixel = 0,
+    Active = false,
 }, gui)
 
 local glow = make("Frame", {
@@ -67,9 +69,10 @@ local glow = make("Frame", {
     Position = UDim2.fromScale(0.5, 0.53),
     Size = UDim2.fromScale(0.86, 0.88),
     BackgroundColor3 = COLORS.accent,
-    BackgroundTransparency = 0.94,
+    BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ZIndex = 0,
+    Visible = false,
 }, bg)
 corner(glow, 40)
 
@@ -245,8 +248,47 @@ end
 close.MouseButton1Click:Connect(function()
     setInterfaceVisible(false)
 end)
-reopen.MouseButton1Click:Connect(function()
-    setInterfaceVisible(true)
+local reopenPress, reopenStart, reopenOrigin, reopenMoved
+reopen.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        reopenPress = input
+        reopenStart = input.Position
+        reopenOrigin = reopen.AbsolutePosition
+        reopenMoved = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not reopenPress then return end
+    local isMatchingTouch = input == reopenPress
+    local isMouseMove = reopenPress.UserInputType == Enum.UserInputType.MouseButton1
+        and input.UserInputType == Enum.UserInputType.MouseMovement
+    if isMatchingTouch or isMouseMove then
+        local delta = input.Position - reopenStart
+        if delta.Magnitude > 7 then reopenMoved = true end
+        if reopenMoved then
+            local camera = workspace.CurrentCamera
+            local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+            local x = math.clamp(reopenOrigin.X + delta.X, 0, viewport.X - reopen.AbsoluteSize.X)
+            local y = math.clamp(reopenOrigin.Y + delta.Y, 0, viewport.Y - reopen.AbsoluteSize.Y)
+            reopen.AnchorPoint = Vector2.new(0, 0)
+            reopen.Position = UDim2.fromOffset(x, y)
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if reopenPress and (
+        input == reopenPress
+        or (reopenPress.UserInputType == Enum.UserInputType.MouseButton1
+            and input.UserInputType == Enum.UserInputType.MouseButton1)
+    ) then
+        if not reopenMoved then
+            setInterfaceVisible(true)
+        end
+        reopenPress, reopenStart, reopenOrigin, reopenMoved = nil, nil, nil, nil
+    end
 end)
 
 local scroll = make("ScrollingFrame", {
@@ -558,7 +600,7 @@ local function adapt()
     local viewport = camera.ViewportSize
     if viewport.X < 720 then
         -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
-        shell.Size = UDim2.new(0.92, 0, 0.78, 0)
+        shell.Size = UDim2.new(0.86, 0, 0.68, 0)
         sidebar.Size = UDim2.new(0, 98, 1, 0)
         content.Position = UDim2.new(0, 98, 0, 0)
         content.Size = UDim2.new(1, -98, 1, 0)

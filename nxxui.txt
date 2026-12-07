@@ -600,24 +600,24 @@ local function adapt()
     local viewport = camera.ViewportSize
     if viewport.X < 720 then
         -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
-        shell.Size = UDim2.new(0.86, 0, 0.68, 0)
-        sidebar.Size = UDim2.new(0, 98, 1, 0)
-        content.Position = UDim2.new(0, 98, 0, 0)
-        content.Size = UDim2.new(1, -98, 1, 0)
+        shell.Size = UDim2.new(0.64, 0, 0.90, 0)
+        sidebar.Size = UDim2.new(0, 82, 1, 0)
+        content.Position = UDim2.new(0, 82, 0, 0)
+        content.Size = UDim2.new(1, -82, 1, 0)
         brand.TextSize = 14
-        brand.Position = UDim2.new(0, 10, 0, 14)
-        brand.Size = UDim2.new(1, -18, 0, 28)
+        brand.Position = UDim2.new(0, 8, 0, 14)
+        brand.Size = UDim2.new(1, -14, 0, 28)
         brandSub.TextSize = 7
-        brandSub.Position = UDim2.new(0, 11, 0, 39)
-        brandSub.Size = UDim2.new(1, -18, 0, 14)
-        nav.Position = UDim2.new(0, 6, 0, 66)
-        nav.Size = UDim2.new(1, -12, 1, -125)
-        account.Position = UDim2.new(0, 6, 1, -48)
-        account.Size = UDim2.new(1, -12, 0, 36)
+        brandSub.Position = UDim2.new(0, 9, 0, 39)
+        brandSub.Size = UDim2.new(1, -14, 0, 14)
+        nav.Position = UDim2.new(0, 5, 0, 66)
+        nav.Size = UDim2.new(1, -10, 1, -125)
+        account.Position = UDim2.new(0, 5, 1, -48)
+        account.Size = UDim2.new(1, -10, 0, 36)
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = false
-            refs.label.Position = UDim2.new(0, 6, 0, 0)
-            refs.label.Size = UDim2.new(1, -10, 1, 0)
+            refs.label.Position = UDim2.new(0, 4, 0, 0)
+            refs.label.Size = UDim2.new(1, -7, 1, 0)
             refs.label.TextSize = 9
         end
         topbar.Position = UDim2.new(0, 13, 0, 10)
@@ -680,19 +680,19 @@ end)
 -- Bottom-left grip: drag left/right for width and up/down for height.
 local resizeGrip = make("TextButton", {
     Name = "ResizeGrip",
-    AnchorPoint = Vector2.new(0, 1),
-    Position = UDim2.new(0, 7, 1, -7),
-    Size = UDim2.fromOffset(30, 30),
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -7, 1, -7),
+    Size = UDim2.fromOffset(19, 19),
     BackgroundColor3 = COLORS.card2,
     BackgroundTransparency = 0.08,
-    Text = "⌟",
+    Text = "⤢",
     Font = Enum.Font.GothamBold,
-    TextSize = 19,
+    TextSize = 13,
     TextColor3 = COLORS.accent,
     AutoButtonColor = false,
     ZIndex = 15,
 }, shell)
-corner(resizeGrip, 9)
+corner(resizeGrip, 6)
 stroke(resizeGrip, COLORS.stroke, 0.2, 1)
 
 local resizing, resizeStart, resizeSize, resizePos, resizeRight, resizeBottom = false, nil, nil, nil, nil, nil
@@ -735,11 +735,11 @@ UserInputService.InputChanged:Connect(function(input)
         local maxWidth = viewport.X - 16
         local maxHeight = viewport.Y - 16
 
-        -- Moving the bottom-left grip left expands width; moving it down expands height.
-        local newWidth = math.clamp(resizeSize.X - delta.X, minWidth, maxWidth)
+        -- Bottom-right grip: drag right to widen and down to increase height.
+        local newWidth = math.clamp(resizeSize.X + delta.X, minWidth, maxWidth)
         local newHeight = math.clamp(resizeSize.Y + delta.Y, minHeight, maxHeight)
-        local newX = math.clamp(resizeRight - newWidth, 8, math.max(8, viewport.X - newWidth - 8))
-        local newY = math.clamp(resizeBottom - newHeight, 8, math.max(8, viewport.Y - newHeight - 8))
+        local newX = math.clamp(resizePos.X, 8, math.max(8, viewport.X - newWidth - 8))
+        local newY = math.clamp(resizePos.Y, 8, math.max(8, viewport.Y - newHeight - 8))
 
         shell.AnchorPoint = Vector2.new(0, 0)
         shell.Size = UDim2.fromOffset(newWidth, newHeight)

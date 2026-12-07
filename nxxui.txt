@@ -1,0 +1,599 @@
+--[[
+    UI Prototype - independent project
+    Visual reference: user-provided screen recording.
+    This file builds only the interface and demo controls.
+    It does not connect to gameplay or modify the WessH Hub.
+]]
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local old = playerGui:FindFirstChild("NovaUIPrototype")
+if old then old:Destroy() end
+
+local COLORS = {
+    backdrop = Color3.fromRGB(8, 8, 13),
+    panel = Color3.fromRGB(17, 17, 23),
+    card = Color3.fromRGB(25, 25, 33),
+    card2 = Color3.fromRGB(30, 30, 39),
+    stroke = Color3.fromRGB(49, 48, 61),
+    text = Color3.fromRGB(235, 234, 242),
+    muted = Color3.fromRGB(139, 137, 153),
+    accent = Color3.fromRGB(143, 91, 255),
+    accentSoft = Color3.fromRGB(83, 53, 139),
+    white = Color3.fromRGB(248, 247, 252),
+}
+
+local function make(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props or {}) do obj[k] = v end
+    obj.Parent = parent
+    return obj
+end
+
+local function corner(parent, radius)
+    make("UICorner", {CornerRadius = UDim.new(0, radius or 13)}, parent)
+end
+
+local function stroke(parent, color, transparency, thickness)
+    make("UIStroke", {
+        Color = color or COLORS.stroke,
+        Transparency = transparency or 0.35,
+        Thickness = thickness or 1,
+    }, parent)
+end
+
+local gui = make("ScreenGui", {
+    Name = "NovaUIPrototype",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+local bg = make("Frame", {
+    Name = "Backdrop",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = COLORS.backdrop,
+    BorderSizePixel = 0,
+}, gui)
+
+local glow = make("Frame", {
+    Name = "PurpleGlow",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.53),
+    Size = UDim2.fromScale(0.86, 0.88),
+    BackgroundColor3 = COLORS.accent,
+    BackgroundTransparency = 0.94,
+    BorderSizePixel = 0,
+    ZIndex = 0,
+}, bg)
+corner(glow, 40)
+
+local shell = make("Frame", {
+    Name = "MainWindow",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.new(0.88, 0, 0.82, 0),
+    BackgroundColor3 = COLORS.panel,
+    BackgroundTransparency = 0.04,
+    BorderSizePixel = 0,
+}, bg)
+corner(shell, 20)
+stroke(shell, COLORS.stroke, 0.22, 1)
+
+local sizeConstraint = make("UISizeConstraint", {
+    MinSize = Vector2.new(620, 390),
+    MaxSize = Vector2.new(1120, 720),
+}, shell)
+
+local sidebar = make("Frame", {
+    Name = "Sidebar",
+    Size = UDim2.new(0, 184, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(13, 13, 19),
+    BackgroundTransparency = 0.08,
+    BorderSizePixel = 0,
+}, shell)
+corner(sidebar, 20)
+
+local sideMask = make("Frame", {
+    Position = UDim2.new(1, -16, 0, 0),
+    Size = UDim2.new(0, 16, 1, 0),
+    BackgroundColor3 = sidebar.BackgroundColor3,
+    BorderSizePixel = 0,
+}, sidebar)
+
+local brand = make("TextLabel", {
+    Position = UDim2.new(0, 20, 0, 18),
+    Size = UDim2.new(1, -38, 0, 34),
+    BackgroundTransparency = 1,
+    Text = "NOVA",
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+    TextColor3 = COLORS.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, sidebar)
+
+local brandSub = make("TextLabel", {
+    Position = UDim2.new(0, 21, 0, 48),
+    Size = UDim2.new(1, -38, 0, 17),
+    BackgroundTransparency = 1,
+    Text = "CONTROL CENTER",
+    Font = Enum.Font.GothamMedium,
+    TextSize = 8,
+    TextColor3 = COLORS.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, sidebar)
+
+local nav = make("Frame", {
+    Position = UDim2.new(0, 11, 0, 86),
+    Size = UDim2.new(1, -22, 1, -151),
+    BackgroundTransparency = 1,
+}, sidebar)
+make("UIListLayout", {
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, nav)
+
+local account = make("Frame", {
+    Position = UDim2.new(0, 11, 1, -54),
+    Size = UDim2.new(1, -22, 0, 40),
+    BackgroundColor3 = COLORS.card,
+    BorderSizePixel = 0,
+}, sidebar)
+corner(account, 12)
+local avatar = make("Frame", {
+    Position = UDim2.new(0, 8, 0.5, -12),
+    Size = UDim2.fromOffset(24, 24),
+    BackgroundColor3 = COLORS.accentSoft,
+    BorderSizePixel = 0,
+}, account)
+corner(avatar, 20)
+make("TextLabel", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "N",
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    TextColor3 = COLORS.white,
+}, avatar)
+make("TextLabel", {
+    Position = UDim2.new(0, 39, 0, 0),
+    Size = UDim2.new(1, -45, 1, 0),
+    BackgroundTransparency = 1,
+    Text = "Owner\nBuild 01",
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextColor3 = COLORS.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Center,
+}, account)
+
+local content = make("Frame", {
+    Name = "Content",
+    Position = UDim2.new(0, 184, 0, 0),
+    Size = UDim2.new(1, -184, 1, 0),
+    BackgroundTransparency = 1,
+}, shell)
+
+local topbar = make("Frame", {
+    Position = UDim2.new(0, 22, 0, 14),
+    Size = UDim2.new(1, -44, 0, 48),
+    BackgroundTransparency = 1,
+}, content)
+
+local pageTitle = make("TextLabel", {
+    Size = UDim2.new(1, -80, 0, 25),
+    BackgroundTransparency = 1,
+    Text = "Combat",
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    TextColor3 = COLORS.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, topbar)
+
+local pageSubtitle = make("TextLabel", {
+    Position = UDim2.new(0, 0, 0, 26),
+    Size = UDim2.new(1, -80, 0, 17),
+    BackgroundTransparency = 1,
+    Text = "Configure your experience",
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextColor3 = COLORS.muted,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, topbar)
+
+local close = make("TextButton", {
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, 0, 0, 2),
+    Size = UDim2.fromOffset(32, 32),
+    BackgroundColor3 = COLORS.card,
+    Text = "×",
+    Font = Enum.Font.Gotham,
+    TextSize = 20,
+    TextColor3 = COLORS.muted,
+    AutoButtonColor = false,
+}, topbar)
+corner(close, 10)
+close.MouseButton1Click:Connect(function()
+    shell.Visible = false
+end)
+
+local scroll = make("ScrollingFrame", {
+    Name = "Cards",
+    Position = UDim2.new(0, 22, 0, 70),
+    Size = UDim2.new(1, -44, 1, -91),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = COLORS.accentSoft,
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, content)
+local grid = make("UIGridLayout", {
+    CellSize = UDim2.new(0.5, -8, 0, 250),
+    CellPadding = UDim2.fromOffset(14, 14),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, scroll)
+
+local categories = {
+    {name = "Combat", icon = "◇", description = "Combat configuration"},
+    {name = "Aimbot", icon = "◎", description = "Aim assistance settings"},
+    {name = "Triggerbot", icon = "⌁", description = "Trigger configuration"},
+    {name = "Targeting", icon = "◉", description = "Target selection options"},
+    {name = "Visuals", icon = "◈", description = "Visual preferences"},
+    {name = "GUI", icon = "▦", description = "Interface customization"},
+    {name = "Exploits", icon = "⌘", description = "Additional settings"},
+}
+
+local navButtons = {}
+local currentCategory = "Combat"
+local controlIndex = 0
+
+local function createCard(title, subtitle, order)
+    local card = make("Frame", {
+        BackgroundColor3 = COLORS.card,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+    }, scroll)
+    corner(card, 15)
+    stroke(card, COLORS.stroke, 0.45, 1)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, 12),
+        Size = UDim2.new(1, -30, 0, 21),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, 34),
+        Size = UDim2.new(1, -30, 0, 16),
+        BackgroundTransparency = 1,
+        Text = subtitle or "Customize settings and behavior",
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextColor3 = COLORS.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+    return card
+end
+
+local function rowLabel(parent, text, y)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, y),
+        Size = UDim2.new(0.58, 0, 0, 24),
+        BackgroundTransparency = 1,
+        Text = text,
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function addToggle(parent, text, y, initial)
+    rowLabel(parent, text, y)
+    local button = make("TextButton", {
+        Position = UDim2.new(1, -57, 0, y + 3),
+        Size = UDim2.fromOffset(42, 21),
+        BackgroundColor3 = initial and COLORS.accentSoft or Color3.fromRGB(57, 57, 67),
+        Text = "",
+        AutoButtonColor = false,
+    }, parent)
+    corner(button, 20)
+    local knob = make("Frame", {
+        Position = initial and UDim2.new(1, -18, 0, 3) or UDim2.new(0, 3, 0, 3),
+        Size = UDim2.fromOffset(15, 15),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, button)
+    corner(knob, 20)
+    local enabled = initial
+    button.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        TweenService:Create(button, TweenInfo.new(0.15), {
+            BackgroundColor3 = enabled and COLORS.accentSoft or Color3.fromRGB(57, 57, 67)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.15), {
+            Position = enabled and UDim2.new(1, -18, 0, 3) or UDim2.new(0, 3, 0, 3)
+        }):Play()
+    end)
+end
+
+local function addSlider(parent, text, y, value)
+    rowLabel(parent, text, y)
+    local valueLabel = make("TextLabel", {
+        Position = UDim2.new(1, -43, 0, y),
+        Size = UDim2.fromOffset(28, 20),
+        BackgroundTransparency = 1,
+        Text = tostring(value),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, parent)
+    local track = make("TextButton", {
+        Position = UDim2.new(0, 15, 0, y + 29),
+        Size = UDim2.new(1, -30, 0, 5),
+        BackgroundColor3 = Color3.fromRGB(63, 62, 73),
+        Text = "",
+        AutoButtonColor = false,
+    }, parent)
+    corner(track, 5)
+    local fill = make("Frame", {
+        Size = UDim2.new(math.clamp(value / 100, 0, 1), 0, 1, 0),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, track)
+    corner(fill, 5)
+    local knob = make("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(math.clamp(value / 100, 0, 1), 0, 0.5, 0),
+        Size = UDim2.fromOffset(13, 13),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, track)
+    corner(knob, 10)
+    local function update(input)
+        local x = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        fill.Size = UDim2.new(x, 0, 1, 0)
+        knob.Position = UDim2.new(x, 0, 0.5, 0)
+        valueLabel.Text = tostring(math.floor(x * 100 + 0.5))
+    end
+    track.MouseButton1Down:Connect(update)
+    UserInputService.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            local p = UserInputService:GetMouseLocation()
+            if p.Y >= track.AbsolutePosition.Y - 8 and p.Y <= track.AbsolutePosition.Y + 13 then
+                update({Position = p})
+            end
+        end
+    end)
+end
+
+local function addDropdown(parent, text, y, choices)
+    rowLabel(parent, text, y)
+    local selected = choices[1] or "Default"
+    local button = make("TextButton", {
+        Position = UDim2.new(0.52, 0, 0, y - 1),
+        Size = UDim2.new(0.43, -12, 0, 25),
+        BackgroundColor3 = COLORS.card2,
+        Text = selected .. "   ⌄",
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        AutoButtonColor = false,
+    }, parent)
+    corner(button, 8)
+    button.MouseButton1Click:Connect(function()
+        local index = table.find(choices, selected) or 1
+        index = index % #choices + 1
+        selected = choices[index]
+        button.Text = selected .. "   ⌄"
+    end)
+end
+
+local function addKeybind(parent, text, y)
+    rowLabel(parent, text, y)
+    local key = make("TextButton", {
+        Position = UDim2.new(0.52, 0, 0, y - 1),
+        Size = UDim2.new(0.43, -12, 0, 25),
+        BackgroundColor3 = COLORS.card2,
+        Text = "Button",
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        AutoButtonColor = false,
+    }, parent)
+    corner(key, 8)
+    local listening = false
+    key.MouseButton1Click:Connect(function()
+        listening = true
+        key.Text = "Press key..."
+    end)
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if listening and input.UserInputType == Enum.UserInputType.Keyboard then
+            key.Text = input.KeyCode.Name
+            listening = false
+        end
+    end)
+end
+
+local function clearCards()
+    for _, child in ipairs(scroll:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+end
+
+local function buildCategory(name)
+    clearCards()
+    pageTitle.Text = name
+    local info = categories[table.find((function()
+        local t = {}
+        for _, c in ipairs(categories) do t[#t+1] = c.name end
+        return t
+    end)(), name) or 1]
+    pageSubtitle.Text = info and info.description or "Configure your experience"
+
+    if name == "Combat" then
+        local a = createCard("Target Selection", "Choose how targets are selected", 1)
+        addDropdown(a, "Target Priority", 60, {"Closest", "Lowest Health", "Distance"})
+        addToggle(a, "Visible Targets", 96, true)
+        addToggle(a, "Skip Teammates", 130, true)
+        addToggle(a, "Prefer Nearest", 164, true)
+        addSlider(a, "Detection Radius", 198, 72)
+        local b = createCard("Combat Behavior", "Behavior and response settings", 2)
+        addToggle(b, "Adaptive Guidance", 60, true)
+        addToggle(b, "Pause on Manual Input", 94, false)
+        addToggle(b, "Keep Current Target", 128, true)
+        addDropdown(b, "Response Policy", 162, {"Balanced", "Fast", "Smooth"})
+        addSlider(b, "Transition Delay", 204, 35)
+        local c = createCard("Profile", "Profile preferences", 3)
+        addDropdown(c, "Profile Mode", 60, {"Default", "Minimal", "Custom"})
+        addSlider(c, "Profile Strength", 101, 50)
+        addToggle(c, "Remember Settings", 143, true)
+        addToggle(c, "Show Status Hints", 177, false)
+    elseif name == "Aimbot" or name == "Triggerbot" then
+        local a = createCard(name, "Placeholder controls matching the reference layout", 1)
+        addToggle(a, "Toggle 1", 60, true)
+        addSlider(a, "Slider 1", 101, 69)
+        addDropdown(a, "Dropdown 1", 151, {"Option 1", "Option 2", "Option 3"})
+        addKeybind(a, "Keybind 1", 190)
+    else
+        local a = createCard(name, "Interface prototype controls", 1)
+        addToggle(a, "Enable " .. name, 60, false)
+        addSlider(a, "Intensity", 101, 50)
+        addDropdown(a, "Mode", 151, {"Default", "Minimal", "Detailed"})
+        addKeybind(a, "Shortcut", 190)
+        local b = createCard("Appearance", "Visual preferences", 2)
+        addToggle(b, "Use Accent Glow", 60, true)
+        addSlider(b, "Opacity", 101, 85)
+        addDropdown(b, "Theme", 151, {"Purple", "Violet", "Mono"})
+    end
+end
+
+for index, item in ipairs(categories) do
+    local button = make("TextButton", {
+        Name = item.name .. "Button",
+        Size = UDim2.new(1, 0, 0, 38),
+        BackgroundColor3 = item.name == currentCategory and COLORS.card2 or COLORS.panel,
+        BackgroundTransparency = item.name == currentCategory and 0 or 1,
+        Text = "",
+        AutoButtonColor = false,
+        LayoutOrder = index,
+    }, nav)
+    corner(button, 10)
+    local icon = make("TextLabel", {
+        Position = UDim2.new(0, 11, 0, 0),
+        Size = UDim2.fromOffset(24, 38),
+        BackgroundTransparency = 1,
+        Text = item.icon,
+        Font = Enum.Font.Gotham,
+        TextSize = 15,
+        TextColor3 = item.name == currentCategory and COLORS.text or COLORS.muted,
+    }, button)
+    local label = make("TextLabel", {
+        Position = UDim2.new(0, 39, 0, 0),
+        Size = UDim2.new(1, -48, 1, 0),
+        BackgroundTransparency = 1,
+        Text = item.name,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 11,
+        TextColor3 = item.name == currentCategory and COLORS.text or COLORS.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, button)
+    navButtons[item.name] = {button = button, icon = icon, label = label}
+    button.MouseButton1Click:Connect(function()
+        currentCategory = item.name
+        for category, refs in pairs(navButtons) do
+            local active = category == currentCategory
+            refs.button.BackgroundTransparency = active and 0 or 1
+            refs.button.BackgroundColor3 = active and COLORS.card2 or COLORS.panel
+            refs.icon.TextColor3 = active and COLORS.text or COLORS.muted
+            refs.label.TextColor3 = active and COLORS.text or COLORS.muted
+        end
+        buildCategory(item.name)
+    end)
+end
+
+buildCategory(currentCategory)
+
+-- Responsive fallback for narrow/mobile screens.
+local function adapt()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    if viewport.X < 720 then
+        shell.Size = UDim2.new(0.96, 0, 0.88, 0)
+        sidebar.Size = UDim2.new(0, 126, 1, 0)
+        content.Position = UDim2.new(0, 126, 0, 0)
+        content.Size = UDim2.new(1, -126, 1, 0)
+        brand.TextSize = 16
+        brand.Position = UDim2.new(0, 13, 0, 18)
+        brandSub.Position = UDim2.new(0, 14, 0, 45)
+        nav.Position = UDim2.new(0, 7, 0, 78)
+        nav.Size = UDim2.new(1, -14, 1, -143)
+        for _, refs in pairs(navButtons) do
+            refs.icon.Visible = false
+            refs.label.Position = UDim2.new(0, 9, 0, 0)
+            refs.label.Size = UDim2.new(1, -12, 1, 0)
+            refs.label.TextSize = 10
+        end
+        grid.CellSize = UDim2.new(1, -4, 0, 250)
+    else
+        shell.Size = UDim2.new(0.88, 0, 0.82, 0)
+        sidebar.Size = UDim2.new(0, 184, 1, 0)
+        content.Position = UDim2.new(0, 184, 0, 0)
+        content.Size = UDim2.new(1, -184, 1, 0)
+        brand.TextSize = 19
+        brand.Position = UDim2.new(0, 20, 0, 18)
+        brandSub.Position = UDim2.new(0, 21, 0, 48)
+        nav.Position = UDim2.new(0, 11, 0, 86)
+        nav.Size = UDim2.new(1, -22, 1, -151)
+        for _, refs in pairs(navButtons) do
+            refs.icon.Visible = true
+            refs.label.Position = UDim2.new(0, 39, 0, 0)
+            refs.label.Size = UDim2.new(1, -48, 1, 0)
+            refs.label.TextSize = 11
+        end
+        grid.CellSize = UDim2.new(0.5, -8, 0, 250)
+    end
+end
+
+adapt()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(adapt)
+end
+
+-- Right Shift toggles visibility on desktop; mobile can use the close button.
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightShift then
+        shell.Visible = not shell.Visible
+    end
+end)
+
+-- Drag window from the top area.
+local dragging, dragStart, startPos = false, nil, nil
+topbar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = shell.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragStart
+        shell.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+end)

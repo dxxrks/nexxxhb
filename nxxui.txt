@@ -86,7 +86,7 @@ corner(shell, 20)
 stroke(shell, COLORS.stroke, 0.22, 1)
 
 local sizeConstraint = make("UISizeConstraint", {
-    MinSize = Vector2.new(620, 390),
+    MinSize = Vector2.new(0, 0),
     MaxSize = Vector2.new(1120, 720),
 }, shell)
 
@@ -218,8 +218,35 @@ local close = make("TextButton", {
     AutoButtonColor = false,
 }, topbar)
 corner(close, 10)
+-- Small reopen button stays visible after closing the interface.
+local reopen = make("TextButton", {
+    Name = "ReopenButton",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -18, 1, -22),
+    Size = UDim2.fromOffset(46, 46),
+    BackgroundColor3 = COLORS.card2,
+    Text = "N",
+    Font = Enum.Font.GothamBold,
+    TextSize = 18,
+    TextColor3 = COLORS.white,
+    AutoButtonColor = false,
+    Visible = false,
+    ZIndex = 20,
+}, gui)
+corner(reopen, 16)
+stroke(reopen, COLORS.accent, 0.15, 1.5)
+
+local function setInterfaceVisible(visible)
+    bg.Visible = visible
+    shell.Visible = visible
+    reopen.Visible = not visible
+end
+
 close.MouseButton1Click:Connect(function()
-    shell.Visible = false
+    setInterfaceVisible(false)
+end)
+reopen.MouseButton1Click:Connect(function()
+    setInterfaceVisible(true)
 end)
 
 local scroll = make("ScrollingFrame", {
@@ -530,22 +557,36 @@ local function adapt()
     if not camera then return end
     local viewport = camera.ViewportSize
     if viewport.X < 720 then
-        shell.Size = UDim2.new(0.96, 0, 0.88, 0)
-        sidebar.Size = UDim2.new(0, 126, 1, 0)
-        content.Position = UDim2.new(0, 126, 0, 0)
-        content.Size = UDim2.new(1, -126, 1, 0)
-        brand.TextSize = 16
-        brand.Position = UDim2.new(0, 13, 0, 18)
-        brandSub.Position = UDim2.new(0, 14, 0, 45)
-        nav.Position = UDim2.new(0, 7, 0, 78)
-        nav.Size = UDim2.new(1, -14, 1, -143)
+        -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
+        shell.Size = UDim2.new(0.92, 0, 0.78, 0)
+        sidebar.Size = UDim2.new(0, 98, 1, 0)
+        content.Position = UDim2.new(0, 98, 0, 0)
+        content.Size = UDim2.new(1, -98, 1, 0)
+        brand.TextSize = 14
+        brand.Position = UDim2.new(0, 10, 0, 14)
+        brand.Size = UDim2.new(1, -18, 0, 28)
+        brandSub.TextSize = 7
+        brandSub.Position = UDim2.new(0, 11, 0, 39)
+        brandSub.Size = UDim2.new(1, -18, 0, 14)
+        nav.Position = UDim2.new(0, 6, 0, 66)
+        nav.Size = UDim2.new(1, -12, 1, -125)
+        account.Position = UDim2.new(0, 6, 1, -48)
+        account.Size = UDim2.new(1, -12, 0, 36)
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = false
-            refs.label.Position = UDim2.new(0, 9, 0, 0)
-            refs.label.Size = UDim2.new(1, -12, 1, 0)
-            refs.label.TextSize = 10
+            refs.label.Position = UDim2.new(0, 6, 0, 0)
+            refs.label.Size = UDim2.new(1, -10, 1, 0)
+            refs.label.TextSize = 9
         end
-        grid.CellSize = UDim2.new(1, -4, 0, 250)
+        topbar.Position = UDim2.new(0, 13, 0, 10)
+        topbar.Size = UDim2.new(1, -26, 0, 43)
+        pageTitle.TextSize = 16
+        pageSubtitle.TextSize = 8
+        scroll.Position = UDim2.new(0, 13, 0, 60)
+        scroll.Size = UDim2.new(1, -26, 1, -73)
+        grid.CellSize = UDim2.new(1, -4, 0, 230)
+        reopen.Size = UDim2.fromOffset(42, 42)
+        reopen.Position = UDim2.new(1, -14, 1, -16)
     else
         shell.Size = UDim2.new(0.88, 0, 0.82, 0)
         sidebar.Size = UDim2.new(0, 184, 1, 0)
@@ -575,7 +616,7 @@ end
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == Enum.KeyCode.RightShift then
-        shell.Visible = not shell.Visible
+        setInterfaceVisible(not bg.Visible)
     end
 end)
 

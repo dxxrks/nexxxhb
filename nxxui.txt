@@ -746,7 +746,7 @@ local function addToggle(parent, text, y, initial)
     }, button)
     corner(knob, 20)
     local enabled = initial
-    button.MouseButton1Click:Connect(function()
+    button.Activated:Connect(function()
         enabled = not enabled
         TweenService:Create(button, TweenInfo.new(0.15), {
             BackgroundColor3 = enabled and COLORS.accentSoft or Color3.fromRGB(57, 57, 67)
@@ -779,7 +779,7 @@ local function addSlider(parent, text, y, value)
     corner(track, 5)
     local fill = make("Frame", {
         Size = UDim2.new(math.clamp(value / 100, 0, 1), 0, 1, 0),
-        BackgroundColor3 = COLORS.white,
+        BackgroundColor3 = COLORS.accent,
         BorderSizePixel = 0,
     }, track)
     corner(fill, 5)
@@ -797,15 +797,22 @@ local function addSlider(parent, text, y, value)
         knob.Position = UDim2.new(x, 0, 0.5, 0)
         valueLabel.Text = tostring(math.floor(x * 100 + 0.5))
     end
-    track.MouseButton1Down:Connect(update)
-    UserInputService.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-            local p = UserInputService:GetMouseLocation()
-            if p.Y >= track.AbsolutePosition.Y - 8 and p.Y <= track.AbsolutePosition.Y + 13 then
-                update({Position = p})
-            end
+    local activeInput
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            activeInput = input
+            update(input)
         end
     end)
+    local changed = UserInputService.InputChanged:Connect(function(input)
+        if activeInput and (input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+            update(input)
+        end
+    end)
+    local ended = UserInputService.InputEnded:Connect(function(input)
+        if input == activeInput then activeInput = nil end
+    end)
+    track.Destroying:Connect(function() changed:Disconnect(); ended:Disconnect() end)
 end
 
 local function addDropdown(parent, text, y, choices)
@@ -856,9 +863,10 @@ local function addKeybind(parent, text, y)
     end)
 end
 
+local cardCache = {}
 local function clearCards()
     for _, child in ipairs(scroll:GetChildren()) do
-        if child:IsA("Frame") then child:Destroy() end
+        if child:IsA("Frame") then child.Visible = false end
     end
 end
 
@@ -877,6 +885,34 @@ make("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalA
 local function selectTab(name)
     selectedTab = name
     clearCards()
+    scroll.CanvasPosition = Vector2.zero
+    if cardCache[name] then
+        for _, card in ipairs(cardCache[name]) do card.Visible = true end
+    else
+    local players = createCard("ESP Players", "Player display", 1)
+    if name == "ESP V1" then
+        addToggle(players, "Box", 60, false)
+        addToggle(players, "Tracers", 94, false)
+        addToggle(players, "Labels", 128, false)
+    elseif name == "ESP V2" then
+        addToggle(players, "Preview", 60, false)
+        addSlider(players, "Opacity", 102, 50)
+    else
+        addToggle(players, "Survivor Outline", 60, false)
+        addToggle(players, "Beast Outline", 94, false)
+    end
+    local objects = createCard("ESP Objects", "Object display", 2)
+    addToggle(objects, "PCs", 60, false)
+    addToggle(objects, "Doors", 94, false)
+    addToggle(objects, "Capsules", 128, false)
+    local display = createCard("Visualização", "Display preferences", 3)
+    addToggle(display, "Show Player Label", 60, false)
+    addSlider(display, "Opacity", 102, 50)
+    local custom = createCard("Personalização rápida", "Preview appearance", 4)
+    addSlider(custom, "Thickness", 60, 25)
+    addSlider(custom, "Transparency", 116, 50)
+    cardCache[name] = {players, objects, display, custom}
+    end
     for key, button in pairs(tabButtons) do
         TweenService:Create(tabDots[key], TweenInfo.new(0.16), {BackgroundColor3 = key == name and COLORS.accent or COLORS.muted}):Play()
         TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = 0, BackgroundColor3 = key == name and Color3.fromRGB(49,40,65) or Color3.fromRGB(28,25,36), TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
@@ -1072,6 +1108,12 @@ local function adapt()
 end
 
 adapt()
+local function fitCards()
+    local wide = scroll.AbsoluteSize.X >= 460
+    grid.CellSize = wide and UDim2.new(0.5, -8, 0, 180) or UDim2.new(1, -4, 0, 180)
+end
+scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCards)
+fitCards()
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(adapt)
 end

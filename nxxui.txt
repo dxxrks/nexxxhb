@@ -17,7 +17,7 @@ if old then old:Destroy() end
 
 local COLORS = {
     backdrop = Color3.fromRGB(8, 8, 13),
-    panel = Color3.fromRGB(17, 15, 23),
+    panel = Color3.fromRGB(0, 0, 0),
     card = Color3.fromRGB(25, 25, 33),
     card2 = Color3.fromRGB(30, 30, 39),
     stroke = Color3.fromRGB(49, 48, 61),
@@ -83,7 +83,7 @@ local shell = make("Frame", {
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
     BackgroundColor3 = COLORS.panel,
-    BackgroundTransparency = 0.06,
+    BackgroundTransparency = 0.18,
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)

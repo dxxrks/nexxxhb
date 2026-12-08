@@ -83,7 +83,7 @@ local shell = make("Frame", {
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
     BackgroundColor3 = COLORS.panel,
-    BackgroundTransparency = 0.12,
+    BackgroundTransparency = 0.06,
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)
@@ -498,6 +498,7 @@ local topbar = make("Frame", {
 }, content)
 
 local pageTitle = make("TextLabel", {
+    Visible = false,
     Size = UDim2.new(1, -80, 0, 25),
     BackgroundTransparency = 1,
     Text = "Combat",
@@ -508,6 +509,7 @@ local pageTitle = make("TextLabel", {
 }, topbar)
 
 local pageSubtitle = make("TextLabel", {
+    Visible = false,
     Position = UDim2.new(0, 0, 0, 26),
     Size = UDim2.new(1, -80, 0, 17),
     BackgroundTransparency = 1,

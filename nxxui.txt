@@ -77,7 +77,7 @@ local Theme = {
     WindowBg      = Color3.fromRGB(2, 2, 2),
     Font          = Fonts.Museo500 or Enum.Font.GothamMedium,
     FontBold      = Fonts.Museo900 or Enum.Font.GothamBlack,
-    TextSize      = 14,
+    TextSize      = 15,
 }
 
 local surfaceAlpha = 0.25
@@ -343,9 +343,9 @@ function Library:CreateWindow(cfg)
     end)
     if fontOK and vintage then titleFont = vintage end
     local title = cfg.Title or "WessHub"
-    Label({ Text = title, Font = titleFont, TextSize = 27, TextColor3 = Theme.Accent,
+    Label({ Text = title, Font = titleFont, TextSize = 28, TextColor3 = Theme.Accent,
         TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(170, 30), Position = UDim2.fromOffset(15, 17), Parent = main })
-    Label({ Text = title, Font = titleFont, TextSize = 27, TextColor3 = Theme.Text,
+    Label({ Text = title, Font = titleFont, TextSize = 28, TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(170, 30), Position = UDim2.fromOffset(14, 17), Parent = main })
 
     New("Frame", { Size = UDim2.fromOffset(170, 1), Position = UDim2.fromOffset(0, 450),
@@ -424,7 +424,7 @@ function Library:CreateWindow(cfg)
     local closeButton = New("TextButton", {
         Name = "CloseButton", Size = UDim2.fromOffset(30, 30),
         Position = UDim2.new(1, -35, 0, 5), BackgroundTransparency = 1,
-        Text = "×", TextSize = 24, Font = Enum.Font.Gotham,
+        Text = "×", TextSize = 25, Font = Enum.Font.Gotham,
         TextColor3 = Theme.Text, AutoButtonColor = false, Modal = true, ZIndex = 110, Parent = main,
     })
     local reopen = New("TextButton", {
@@ -453,15 +453,16 @@ function Library:CreateWindow(cfg)
         end
     end
     local iconInput, iconStart, iconOrigin, iconMoved
+    -- O icone usa apenas o proprio gesto; nunca altera CameraType ou MouseBehavior.
     reopen.InputBegan:Connect(function(i)
+        if iconInput then return end
         if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
             iconInput, iconStart, iconMoved = i, i.Position, false
             iconOrigin = reopen.AbsolutePosition + reopen.AbsoluteSize/2
-            capture(i)
         end
     end)
     local iconMoveConn = UserInputService.InputChanged:Connect(function(i)
-        if not iconInput or heldInput ~= iconInput or not gui.Parent then return end
+        if not iconInput or not reopen.Visible or not gui.Parent then return end
         if i ~= iconInput and not (iconInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then return end
         local d=i.Position-iconStart
         if Vector2.new(d.X,d.Y).Magnitude > 5 then iconMoved=true end
@@ -473,7 +474,13 @@ function Library:CreateWindow(cfg)
     local iconEndConn = UserInputService.InputEnded:Connect(function(i)
         if iconInput and (i == iconInput or (iconInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1)) then iconInput=nil end
     end)
-    gui.Destroying:Connect(function() iconMoveConn:Disconnect(); iconEndConn:Disconnect() end)
+    local iconFocusConn = UserInputService.WindowFocusReleased:Connect(function()
+        iconInput = nil
+        iconMoved = true
+    end)
+    gui.Destroying:Connect(function()
+        iconMoveConn:Disconnect(); iconEndConn:Disconnect(); iconFocusConn:Disconnect()
+    end)
     local function setVisible(visible)
         if not gui.Parent then return end
         if not visible then releaseCapture() end
@@ -556,8 +563,8 @@ function Library:CreateWindow(cfg)
         local v=viewport()
         local scale=New("UIScale",{Scale=math.min(1,(v.X-20)/310,(v.Y-20)/310),Parent=popup})
         local top=New("Frame",{Size=UDim2.new(1,0,0,42),BackgroundColor3=Theme.GroupBoxBg,Active=true,ZIndex=302,Parent=popup},{Corner(7)})
-        Label({Text="Lista de Perfis",Font=Theme.FontBold,TextSize=16,Size=UDim2.new(1,-55,1,0),Position=UDim2.fromOffset(14,0),ZIndex=303,Parent=top})
-        local close=New("TextButton",{Text="×",Font=Enum.Font.Gotham,TextSize=24,TextColor3=Theme.Text,Size=UDim2.fromOffset(36,36),Position=UDim2.new(1,-40,0,3),BackgroundTransparency=1,ZIndex=304,Parent=top})
+        Label({Text="Lista de Perfis",Font=Theme.FontBold,TextSize=17,Size=UDim2.new(1,-55,1,0),Position=UDim2.fromOffset(14,0),ZIndex=303,Parent=top})
+        local close=New("TextButton",{Text="×",Font=Enum.Font.Gotham,TextSize=25,TextColor3=Theme.Text,Size=UDim2.fromOffset(36,36),Position=UDim2.new(1,-40,0,3),BackgroundTransparency=1,ZIndex=304,Parent=top})
         close.Activated:Connect(function() overlay:Destroy() end)
         Label({Text="Selecione um perfil para carregar.",TextColor3=Theme.TextDisabled,Size=UDim2.new(1,-24,0,26),Position=UDim2.fromOffset(12,46),ZIndex=303,Parent=popup})
         local list=New("ScrollingFrame",{Size=UDim2.new(1,-24,1,-85),Position=UDim2.fromOffset(12,73),BackgroundColor3=Theme.GroupBoxBg,
@@ -577,7 +584,7 @@ function Library:CreateWindow(cfg)
         for index,name in ipairs(names) do
             local row=New("TextButton",{Size=UDim2.new(1,0,0,36),Text="",AutoButtonColor=false,BackgroundColor3=Theme.Button,LayoutOrder=index,ZIndex=304,Parent=list},{Corner(5),Stroke()})
             Label({Text=name,TextTruncate=Enum.TextTruncate.AtEnd,Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-45,1,0),ZIndex=305,Parent=row})
-            local check=Label({Text="",TextColor3=Theme.Accent,TextSize=19,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromOffset(28,36),Position=UDim2.new(1,-32,0,0),ZIndex=305,Parent=row})
+            local check=Label({Text="",TextColor3=Theme.Accent,TextSize=20,TextXAlignment=Enum.TextXAlignment.Center,Size=UDim2.fromOffset(28,36),Position=UDim2.new(1,-32,0,0),ZIndex=305,Parent=row})
             rows[name]={button=row,check=check,line=row:FindFirstChildOfClass("UIStroke")}
             row.Activated:Connect(function()
                 if selected==name then selected=nil else selected=name end
@@ -767,7 +774,7 @@ function Library:CreateWindow(cfg)
                         Size = UDim2.fromOffset(48, 17), Position = UDim2.new(1, -48, 0, 19),
                         BackgroundColor3 = Theme.FrameInactive, Parent = r,
                     }, { Corner(4), Stroke() })
-                    local vt = Label({ Text = "", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
+                    local vt = Label({ Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = box })
                     local obj = {}
                     function obj:Set(v, instant)
                         v = math.clamp(v, min, max)
@@ -809,7 +816,7 @@ function Library:CreateWindow(cfg)
                     }, { Corner(3), Stroke() })
                     local pv = Label({ Text = tostring(sel or ""), TextColor3 = Theme.TextDisabled, ClipsDescendants = true,
                         Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(4, 0), Parent = box })
-                    local arrow = Label({ Text = "▼", TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center,
+                    local arrow = Label({ Text = "▼", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center,
                         Size = UDim2.fromOffset(14, 20), Position = UDim2.new(1, -17, 0, 0), Parent = box })
 
                     local popup = New("ScrollingFrame", {
@@ -1017,7 +1024,7 @@ function Library:CreateWindow(cfg)
                     Label({ Text = o.Name, TextColor3 = Theme.TextDisabled, Size = UDim2.new(1, -75, 1, 0), Parent = r })
                     local b = New("TextButton", {
                         Size = UDim2.fromOffset(70, 20), Position = UDim2.new(1, -70, 0, 0), BackgroundColor3 = Theme.FrameInactive,
-                        AutoButtonColor = false, Text = key and key.Name or "None", Font = Theme.Font, TextSize = 13,
+                        AutoButtonColor = false, Text = key and key.Name or "None", Font = Theme.Font, TextSize = 14,
                         TextColor3 = Theme.TextDisabled, Parent = r,
                     }, { Corner(3), Stroke() })
                     local listening = false
@@ -1041,7 +1048,7 @@ function Library:CreateWindow(cfg)
                 end
 
                 function G:AddLabel(text)
-                    local r = row(14)
+                    local r = row(18)
                     return Label({ Text = text, TextColor3 = Theme.TextDisabled, Size = UDim2.fromScale(1, 1), Parent = r })
                 end
 

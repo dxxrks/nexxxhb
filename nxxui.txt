@@ -616,17 +616,13 @@ local grid = make("UIGridLayout", {
 }, scroll)
 
 local categories = {
-    {name = "Aimbot", icon = "◎", description = "Aim assistance settings", child = true},
-    {name = "Triggerbot", icon = "⌁", description = "Trigger configuration", child = true},
-    {name = "Targeting", icon = "◉", description = "Target selection options", child = true},
-    {name = "Visuals", icon = "◈", description = "Visual preferences"},
-    {name = "GUI", icon = "▦", description = "Interface customization"},
-    {name = "Exploits", icon = "⌘", description = "Additional settings"},
+    {name = "Game", icon = "◇"},
+    {name = "Advanced", icon = "⚙"},
+    {name = "Visual", icon = "◉"},
+    {name = "Settings", icon = "▦"},
 }
-
 local navButtons = {}
-local currentCategory = "Aimbot"
-local combatExpanded = true
+local currentCategory = "Game"
 
 local function createCard(title, subtitle, order)
     local card = make("Frame", {
@@ -806,222 +802,50 @@ local function clearCards()
     end
 end
 
-local function buildCategory(name)
-    clearCards()
-    pageTitle.Text = name
-    local info = categories[table.find((function()
-        local t = {}
-        for _, c in ipairs(categories) do t[#t+1] = c.name end
-        return t
-    end)(), name) or 1]
-    pageSubtitle.Text = info and info.description or "Configure your experience"
-
-    if name == "Combat" then
-        local a = createCard("Target Selection", "Choose how targets are selected", 1)
-        addDropdown(a, "Target Priority", 60, {"Closest", "Lowest Health", "Distance"})
-        addToggle(a, "Visible Targets", 96, true)
-        addToggle(a, "Skip Teammates", 130, true)
-        addToggle(a, "Prefer Nearest", 164, true)
-        addSlider(a, "Detection Radius", 198, 72)
-        local b = createCard("Combat Behavior", "Behavior and response settings", 2)
-        addToggle(b, "Adaptive Guidance", 60, true)
-        addToggle(b, "Pause on Manual Input", 94, false)
-        addToggle(b, "Keep Current Target", 128, true)
-        addDropdown(b, "Response Policy", 162, {"Balanced", "Fast", "Smooth"})
-        addSlider(b, "Transition Delay", 204, 35)
-        local c = createCard("Profile", "Profile preferences", 3)
-        addDropdown(c, "Profile Mode", 60, {"Default", "Minimal", "Custom"})
-        addSlider(c, "Profile Strength", 101, 50)
-        addToggle(c, "Remember Settings", 143, true)
-        addToggle(c, "Show Status Hints", 177, false)
-    elseif name == "Aimbot" or name == "Triggerbot" then
-        local a = createCard(name, "Placeholder controls matching the reference layout", 1)
-        addToggle(a, "Toggle 1", 60, true)
-        addSlider(a, "Slider 1", 101, 69)
-        addDropdown(a, "Dropdown 1", 151, {"Option 1", "Option 2", "Option 3"})
-        addKeybind(a, "Keybind 1", 190)
-    else
-        local a = createCard(name, "Interface prototype controls", 1)
-        addToggle(a, "Enable " .. name, 60, false)
-        addSlider(a, "Intensity", 101, 50)
-        addDropdown(a, "Mode", 151, {"Default", "Minimal", "Detailed"})
-        addKeybind(a, "Shortcut", 190)
-        local b = createCard("Appearance", "Visual preferences", 2)
-        addToggle(b, "Use Accent Glow", 60, true)
-        addSlider(b, "Opacity", 101, 85)
-        addDropdown(b, "Theme", 151, {"Purple", "Violet", "Mono"})
-    end
-end
-
-local function animateNavSelection(selectedName)
-    for category, refs in pairs(navButtons) do
-        local active = category == selectedName
-        TweenService:Create(refs.button, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            BackgroundTransparency = active and 0.14 or (refs.child and 0.9 or 0.78),
-            BackgroundColor3 = active and COLORS.accentSoft or COLORS.card2,
-        }):Play()
-        TweenService:Create(refs.stroke, TweenInfo.new(0.18), {
-            Transparency = active and 0.18 or 0.82,
-            Color = active and COLORS.accent or COLORS.stroke,
-        }):Play()
-        TweenService:Create(refs.icon, TweenInfo.new(0.18), {
-            TextColor3 = active and COLORS.text or COLORS.muted,
-        }):Play()
-        TweenService:Create(refs.label, TweenInfo.new(0.18), {
-            TextColor3 = active and COLORS.text or COLORS.muted,
-        }):Play()
-    end
-end
-
-local combatButton = make("TextButton", {
-    Name = "CombatGroupButton",
-    Size = UDim2.new(1, 0, 0, 36),
-    BackgroundColor3 = COLORS.card2,
-    BackgroundTransparency = 0.78,
-    Text = "",
-    AutoButtonColor = false,
-    Active = true,
-    Selectable = true,
-    ZIndex = 7,
-    LayoutOrder = 1,
-}, nav)
-corner(combatButton, 10)
-local combatStroke = stroke(combatButton, COLORS.stroke, 0.78, 1)
-local combatIcon = make("TextLabel", {
-    Position = UDim2.new(0, 9, 0, 0),
-    Size = UDim2.fromOffset(20, 36),
-    BackgroundTransparency = 1,
-    Text = "◇",
-    Font = Enum.Font.Gotham,
-    TextSize = 14,
-    TextColor3 = COLORS.muted,
-    Active = false,
-    ZIndex = 8,
-}, combatButton)
-local combatLabel = make("TextLabel", {
-    Position = UDim2.new(0, 31, 0, 0),
-    Size = UDim2.new(1, -52, 1, 0),
-    BackgroundTransparency = 1,
-    Text = "Combat",
-    Font = Enum.Font.GothamMedium,
-    TextSize = 10,
-    TextColor3 = COLORS.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Active = false,
-    ZIndex = 8,
-}, combatButton)
-local combatChevron = make("TextLabel", {
-    AnchorPoint = Vector2.new(1, 0.5),
-    Position = UDim2.new(1, -9, 0.5, 0),
-    Size = UDim2.fromOffset(12, 18),
-    BackgroundTransparency = 1,
-    Text = "⌄",
-    Font = Enum.Font.Gotham,
-    TextSize = 13,
-    TextColor3 = COLORS.muted,
-    Active = false,
-    ZIndex = 8,
-}, combatButton)
-
-combatButton.Activated:Connect(function()
-    combatExpanded = not combatExpanded
-    combatChevron.Text = combatExpanded and "⌄" or "›"
-    for name, refs in pairs(navButtons) do
-        if refs.child then
-            refs.button.Visible = combatExpanded
-        end
-    end
-end)
-
-for index, item in ipairs(categories) do
-    local button = make("TextButton", {
-        Name = item.name .. "Button",
-        Size = UDim2.new(1, 0, 0, item.child and 34 or 36),
-        BackgroundColor3 = COLORS.card2,
-        BackgroundTransparency = item.child and 0.9 or 0.78,
-        Text = "",
-        AutoButtonColor = false,
-        Active = true,
-        Selectable = true,
-        ZIndex = 7,
-        LayoutOrder = index + 1,
-        Visible = (not item.child) or combatExpanded,
-    }, nav)
-    corner(button, 10)
-    local navStroke = stroke(button, COLORS.stroke, 0.82, 1)
-    local indent = item.child and 12 or 0
-    local icon = make("TextLabel", {
-        Position = UDim2.new(0, 9 + indent, 0, 0),
-        Size = UDim2.fromOffset(19, 34),
-        BackgroundTransparency = 1,
-        Text = item.icon,
-        Font = Enum.Font.Gotham,
-        TextSize = 13,
-        TextColor3 = COLORS.muted,
-        Active = false,
-        ZIndex = 8,
-    }, button)
-    local label = make("TextLabel", {
-        Position = UDim2.new(0, 31 + indent, 0, 0),
-        Size = UDim2.new(1, -42 - indent, 1, 0),
-        BackgroundTransparency = 1,
-        Text = item.name,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 9,
-        TextColor3 = COLORS.muted,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        Active = false,
-        ZIndex = 8,
-    }, button)
-    navButtons[item.name] = {
-        button = button, icon = icon, label = label, stroke = navStroke, child = item.child
-    }
-end
-
-combatButton.LayoutOrder = 1
-local function refreshCombatHeader()
-    local activeCombatPage = currentCategory == "Aimbot" or currentCategory == "Triggerbot" or currentCategory == "Targeting"
-    TweenService:Create(combatButton, TweenInfo.new(0.18), {
-        BackgroundTransparency = activeCombatPage and 0.16 or 0.78,
-        BackgroundColor3 = activeCombatPage and COLORS.accentSoft or COLORS.card2,
-    }):Play()
-    TweenService:Create(combatStroke, TweenInfo.new(0.18), {
-        Transparency = activeCombatPage and 0.22 or 0.82,
-        Color = activeCombatPage and COLORS.accent or COLORS.stroke,
-    }):Play()
-    combatChevron.Text = combatExpanded and "⌄" or "›"
-end
-
-local oldBuildCategory = buildCategory
 local function selectCategory(name)
     currentCategory = name
-    if name == "Aimbot" or name == "Triggerbot" or name == "Targeting" then
-        combatExpanded = true
-        for childName, refs in pairs(navButtons) do
-            if refs.child then refs.button.Visible = true end
-        end
+    clearCards()
+    pageTitle.Text = name
+    pageSubtitle.Text = ""
+    for category, refs in pairs(navButtons) do
+        local active = category == name
+        TweenService:Create(refs.button, TweenInfo.new(0.18), {
+            BackgroundTransparency = active and 0.14 or 0.78,
+            BackgroundColor3 = active and COLORS.card2 or COLORS.panel,
+        }):Play()
+        refs.label.TextColor3 = active and COLORS.text or COLORS.muted
+        refs.icon.TextColor3 = refs.label.TextColor3
+        refs.arrow.TextColor3 = refs.label.TextColor3
     end
-    animateNavSelection(name)
-    refreshCombatHeader()
-    buildCategory(name)
 end
-
--- Replace the item callbacks with the common selection handler.
-for _, item in ipairs(categories) do
-    local refs = navButtons[item.name]
-    refs.button.Activated:Connect(function()
-        selectCategory(item.name)
-    end)
+for index, item in ipairs(categories) do
+    local button = make("TextButton", {
+        Name = item.name .. "Button", Size = UDim2.new(1, -3, 0, 36),
+        BackgroundColor3 = COLORS.card2, BackgroundTransparency = 0.78,
+        Text = "", AutoButtonColor = false, Active = true, ZIndex = 7,
+        LayoutOrder = index,
+    }, nav)
+    corner(button, 10)
+    local icon = make("TextLabel", {
+        Position = UDim2.fromOffset(6, 0), Size = UDim2.fromOffset(17, 36),
+        BackgroundTransparency = 1, Text = item.icon, Font = Enum.Font.Gotham,
+        TextSize = 12, TextColor3 = COLORS.muted, ZIndex = 8, Active = false,
+    }, button)
+    local label = make("TextLabel", {
+        Position = UDim2.fromOffset(25, 0), Size = UDim2.new(1, -39, 1, 0),
+        BackgroundTransparency = 1, Text = item.name, Font = Enum.Font.GothamMedium,
+        TextSize = 10, TextColor3 = COLORS.muted, TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 8, Active = false,
+    }, button)
+    local arrow = make("TextLabel", {
+        Position = UDim2.new(1, -13, 0, 0), Size = UDim2.fromOffset(10, 36),
+        BackgroundTransparency = 1, Text = "›", Font = Enum.Font.Gotham,
+        TextSize = 13, TextColor3 = COLORS.muted, ZIndex = 8, Active = false,
+    }, button)
+    navButtons[item.name] = {button = button, icon = icon, label = label, arrow = arrow}
+    button.Activated:Connect(function() selectCategory(item.name) end)
 end
-
-combatButton.Activated:Connect(function()
-    refreshCombatHeader()
-end)
-
--- Update category title on startup and make the expanded group the initial view.
-refreshCombatHeader()
-buildCategory(currentCategory)
+selectCategory(currentCategory)
 
 -- Responsive fallback for narrow/mobile screens.
 local function adapt()
@@ -1047,9 +871,9 @@ local function adapt()
         account.Position = UDim2.new(0, 5, 1, -48)
         account.Size = UDim2.new(1, -10, 0, 36)
         for _, refs in pairs(navButtons) do
-            refs.icon.Visible = false
-            refs.label.Position = UDim2.new(0, 5, 0, 0)
-            refs.label.Size = UDim2.new(1, -9, 1, 0)
+            refs.icon.Visible = true
+            refs.label.Position = UDim2.fromOffset(25, 0)
+            refs.label.Size = UDim2.new(1, -39, 1, 0)
             refs.label.TextSize = 9
         end
         topbar.Position = UDim2.new(0, 13, 0, 10)
@@ -1078,7 +902,7 @@ local function adapt()
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = true
             refs.label.Position = UDim2.new(0, 34, 0, 0)
-            refs.label.Size = UDim2.new(1, -41, 1, 0)
+            refs.label.Size = UDim2.new(1, -49, 1, 0)
             refs.label.TextSize = 11
         end
         grid.CellSize = UDim2.new(0.5, -8, 0, 250)

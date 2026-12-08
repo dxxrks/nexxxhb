@@ -78,6 +78,7 @@ corner(glow, 40)
 
 local shell = make("Frame", {
     Name = "MainWindow",
+    Active = true,
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
@@ -95,7 +96,7 @@ local sizeConstraint = make("UISizeConstraint", {
 
 local sidebar = make("Frame", {
     Name = "Sidebar",
-    Size = UDim2.new(0, 166, 1, 0),
+    Size = UDim2.new(0, 193, 1, 0),
     BackgroundColor3 = COLORS.panel,
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
@@ -484,12 +485,13 @@ make("TextLabel", {
 
 local content = make("Frame", {
     Name = "Content",
-    Position = UDim2.new(0, 166, 0, 0),
-    Size = UDim2.new(1, -166, 1, 0),
+    Position = UDim2.new(0, 193, 0, 0),
+    Size = UDim2.new(1, -193, 1, 0),
     BackgroundTransparency = 1,
 }, shell)
 
 local topbar = make("Frame", {
+    Active = true,
     Position = UDim2.new(0, 22, 0, 14),
     Size = UDim2.new(1, -44, 0, 48),
     BackgroundTransparency = 1,
@@ -854,10 +856,12 @@ local function adapt()
     local viewport = camera.ViewportSize
     if UserInputService.TouchEnabled or viewport.X < 720 then
         -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
-        shell.Size = UDim2.new(0.64, 0, 0.90, 0)
-        sidebar.Size = UDim2.new(0, 120, 1, 0)
-        content.Position = UDim2.new(0, 120, 0, 0)
-        content.Size = UDim2.new(1, -120, 1, 0)
+        shell.Size = UDim2.new(0.74, 0, 0.87, 0)
+        shell.AnchorPoint = Vector2.new(0.5, 0.5)
+        shell.Position = UDim2.fromScale(0.507, 0.558)
+        sidebar.Size = UDim2.new(0, 147, 1, 0)
+        content.Position = UDim2.new(0, 147, 0, 0)
+        content.Size = UDim2.new(1, -147, 1, 0)
         brand.TextSize = 12
         brand.Position = UDim2.new(0, 8, 0, 28)
         brand.Size = UDim2.new(1, -14, 0, 28)
@@ -887,9 +891,9 @@ local function adapt()
         reopen.Position = UDim2.new(1, -14, 1, -16)
     else
         shell.Size = UDim2.new(0.88, 0, 0.82, 0)
-        sidebar.Size = UDim2.new(0, 166, 1, 0)
-        content.Position = UDim2.new(0, 166, 0, 0)
-        content.Size = UDim2.new(1, -166, 1, 0)
+        sidebar.Size = UDim2.new(0, 193, 1, 0)
+        content.Position = UDim2.new(0, 193, 0, 0)
+        content.Size = UDim2.new(1, -193, 1, 0)
         brand.TextSize = 15
         brand.Position = UDim2.new(0, 14, 0, 33)
         brand.Size = UDim2.new(1, -22, 0, 28)
@@ -925,12 +929,13 @@ end)
 -- Touch/mouse window movement and bottom-left resize grip.
 -- Drag the header to move the open window.
 local dragging, dragStart, dragOrigin = false, nil, nil
-local dragInputType
+local dragInputType, dragTouch
 
 topbar.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
+        dragTouch = input
         dragStart = input.Position
         dragOrigin = shell.AbsolutePosition
         dragInputType = input.UserInputType
@@ -956,11 +961,12 @@ corner(resizeGrip, 6)
 stroke(resizeGrip, COLORS.stroke, 0.2, 1)
 
 local resizing, resizeStart, resizeSize, resizePos, resizeRight, resizeBottom = false, nil, nil, nil, nil, nil
-local resizeInputType
+local resizeInputType, resizeTouch
 resizeGrip.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
         resizing = true
+        resizeTouch = input
         resizeStart = input.Position
         resizeSize = shell.AbsoluteSize
         resizePos = shell.AbsolutePosition
@@ -975,7 +981,7 @@ UserInputService.InputChanged:Connect(function(input)
     local isTouchMove = input.UserInputType == Enum.UserInputType.Touch
 
     if dragging and ((dragInputType == Enum.UserInputType.MouseButton1 and isMouseMove)
-        or (dragInputType == Enum.UserInputType.Touch and isTouchMove)) then
+        or (dragInputType == Enum.UserInputType.Touch and input == dragTouch)) then
         local delta = input.Position - dragStart
         local camera = workspace.CurrentCamera
         local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
@@ -986,7 +992,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 
     if resizing and ((resizeInputType == Enum.UserInputType.MouseButton1 and isMouseMove)
-        or (resizeInputType == Enum.UserInputType.Touch and isTouchMove)) then
+        or (resizeInputType == Enum.UserInputType.Touch and input == resizeTouch)) then
         local delta = input.Position - resizeStart
         local camera = workspace.CurrentCamera
         local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
@@ -1008,11 +1014,10 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input == dragTouch or input == resizeTouch then
         dragging = false
         resizing = false
-        dragStart, dragOrigin, dragInputType = nil, nil, nil
+        dragStart, dragOrigin, dragInputType, dragTouch = nil, nil, nil, nil
         resizeStart, resizeSize, resizePos = nil, nil, nil
         resizeRight, resizeBottom, resizeInputType = nil, nil, nil
     end

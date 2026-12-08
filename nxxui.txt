@@ -667,13 +667,8 @@ local scroll = make("ScrollingFrame", {
     ScrollBarThickness = 3,
     ScrollBarImageColor3 = COLORS.accentSoft,
     CanvasSize = UDim2.new(),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    AutomaticCanvasSize = Enum.AutomaticSize.None,
 }, content)
-local grid = make("UIGridLayout", {
-    CellSize = UDim2.new(0.5, -8, 0, 250),
-    CellPadding = UDim2.fromOffset(14, 14),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, scroll)
 
 local categories = {
     {name = "Game", icon = "◇"},
@@ -689,9 +684,26 @@ local function createCard(title, subtitle, order)
         BackgroundColor3 = COLORS.card,
         BorderSizePixel = 0,
         LayoutOrder = order,
+        Position = UDim2.new((order-1)*0.5, (order-1)*7, 0, 0),
+        Size = UDim2.new(0.5, -10, 0, 60),
     }, scroll)
     corner(card, 15)
     stroke(card, COLORS.stroke, 0.45, 1)
+    local header = make("Frame", {
+        Name = "PanelHeader", Size = UDim2.new(1,0,0,54),
+        BackgroundColor3 = Color3.fromRGB(35,30,46), BorderSizePixel = 0,
+        Active = false,
+    }, card)
+    corner(header,15)
+    make("Frame", {
+        Position = UDim2.fromOffset(0,39), Size = UDim2.new(1,0,0,15),
+        BackgroundColor3 = header.BackgroundColor3, BorderSizePixel = 0, Active = false,
+    }, header)
+    make("Frame", {
+        Name = "HeaderDivider", Position = UDim2.new(0,10,0,54),
+        Size = UDim2.new(1,-20,0,1), BackgroundColor3 = Color3.fromRGB(100,83,125),
+        BackgroundTransparency = 0.35, BorderSizePixel = 0, Active = false,
+    }, card)
     make("TextLabel", {
         Position = UDim2.new(0, 15, 0, 12),
         Size = UDim2.new(1, -30, 0, 21),
@@ -701,6 +713,7 @@ local function createCard(title, subtitle, order)
         TextSize = 13,
         TextColor3 = COLORS.text,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, card)
     make("TextLabel", {
         Position = UDim2.new(0, 15, 0, 34),
@@ -711,6 +724,7 @@ local function createCard(title, subtitle, order)
         TextSize = 9,
         TextColor3 = COLORS.muted,
         TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
     }, card)
     return card
 end
@@ -868,6 +882,7 @@ local function clearCards()
     for _, child in ipairs(scroll:GetChildren()) do
         if child:IsA("Frame") then child.Visible = false end
     end
+    scroll.CanvasSize = UDim2.new()
 end
 
 local expanded = false
@@ -948,10 +963,13 @@ local function selectTab(name)
             color("Outline",{255,255,255},0)
         end
         cardCache[name] = {players, custom}
+        players:SetAttribute("PanelHeight",y+12)
         custom:SetAttribute("PanelHeight",cy+12)
+        players.Size = UDim2.new(0.5,-10,0,y+12)
+        custom.Size = UDim2.new(0.5,-10,0,cy+12)
 
     end
-    grid.CellSize = UDim2.new(0.5,-8,0,cardCache[name][2]:GetAttribute("PanelHeight"))
+    scroll.CanvasSize = UDim2.fromOffset(0, math.max(cardCache[name][1]:GetAttribute("PanelHeight"), cardCache[name][2]:GetAttribute("PanelHeight")) + 8)
     for key, button in pairs(tabButtons) do
         TweenService:Create(tabDots[key], TweenInfo.new(0.16), {BackgroundColor3 = key == name and COLORS.accent or COLORS.muted}):Play()
         TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = 0, BackgroundColor3 = key == name and Color3.fromRGB(49,40,65) or Color3.fromRGB(28,25,36), TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
@@ -1119,7 +1137,6 @@ local function adapt()
         pageSubtitle.TextSize = 8
         scroll.Position = UDim2.new(0, 13, 0, 60)
         scroll.Size = UDim2.new(1, -26, 1, -73)
-        grid.CellSize = UDim2.new(0.5,-8,0,cardCache[selectedTab] and cardCache[selectedTab][2]:GetAttribute("PanelHeight") or 250)
         reopen.Size = UDim2.fromOffset(42, 42)
         reopen.Position = UDim2.new(1, -14, 1, -16)
     else
@@ -1142,17 +1159,10 @@ local function adapt()
             refs.label.Size = UDim2.new(1, -49, 1, 0)
             refs.label.TextSize = 11
         end
-        grid.CellSize = UDim2.new(0.5,-8,0,cardCache[selectedTab] and cardCache[selectedTab][2]:GetAttribute("PanelHeight") or 250)
     end
 end
 
 adapt()
-local function fitCards()
-    local cached = cardCache[selectedTab]
-    grid.CellSize = UDim2.new(0.5,-8,0,cached and cached[2]:GetAttribute("PanelHeight") or 250)
-end
-scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCards)
-fitCards()
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(adapt)
 end

@@ -250,10 +250,23 @@ function Library:CreateWindow(cfg)
     New("Frame", { Size = UDim2.fromOffset(520, 1), Position = UDim2.fromOffset(170, 60), BackgroundColor3 = Theme.WindowBg, BackgroundTransparency = 0.1, BorderSizePixel = 0, Parent = main })
     local contentBg = Panel(170, 61, 520, 439, -10, -10, 10, 10, 0)
 
-    local title = cfg.Title or "NEVERLOSE"
-    Label({ Text = title, Font = Theme.FontBold, TextSize = 26, TextColor3 = Theme.Accent,
+    -- Optional personal-use font, installed locally by the user.
+    local titleFont = Enum.Font.PermanentMarker
+    local fontOK, vintage = pcall(function()
+        local path = "NeverloseUI/VintageCharge-Regular.ttf"
+        if not isfile(path) then return nil end
+        local json = "NeverloseUI/VintageCharge.json"
+        writefile(json, game:GetService("HttpService"):JSONEncode({
+            name = "VintageCharge", faces = {{name = "Regular", weight = 400,
+            style = "normal", assetId = getcustomasset(path)}}
+        }))
+        return Font.new(getcustomasset(json), Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+    end)
+    if fontOK and vintage then titleFont = vintage end
+    local title = cfg.Title or "WessHub"
+    Label({ Text = title, Font = titleFont, TextSize = 26, TextColor3 = Theme.Accent,
         TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(170, 30), Position = UDim2.fromOffset(15, 17), Parent = main })
-    Label({ Text = title, Font = Theme.FontBold, TextSize = 26, TextColor3 = Theme.Text,
+    Label({ Text = title, Font = titleFont, TextSize = 26, TextColor3 = Theme.Text,
         TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(170, 30), Position = UDim2.fromOffset(14, 17), Parent = main })
 
     New("Frame", { Size = UDim2.fromOffset(170, 1), Position = UDim2.fromOffset(0, 450),
@@ -328,12 +341,43 @@ function Library:CreateWindow(cfg)
         end)
     end
 
-    UserInputService.InputBegan:Connect(function(input, gp)
-        if not gp and input.KeyCode == Library.ToggleKey then
-            main.Visible = not main.Visible
-            Tween(blur, 0.3, { Size = main.Visible and (cfg.Blur or 12) or 0 })
+    local closeButton = New("TextButton", {
+        Name = "CloseButton", Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(1, -35, 0, 5), BackgroundTransparency = 1,
+        Text = "×", TextSize = 23, Font = Enum.Font.Gotham,
+        TextColor3 = Theme.Text, AutoButtonColor = false, ZIndex = 110, Parent = main,
+    })
+    local reopen = New("TextButton", {
+        Name = "ReopenButton", Size = UDim2.fromOffset(44, 44),
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+        BackgroundColor3 = Theme.GroupBoxBg, Text = "", AutoButtonColor = false,
+        Visible = false, ZIndex = 110, Parent = gui,
+    }, { Corner(10), Stroke() })
+    local art = New("Frame", {Size = UDim2.fromOffset(14, 24),
+        AnchorPoint = Vector2.new(.5,.5), Position = UDim2.fromScale(.5,.5),
+        BackgroundTransparency = 1, ZIndex = 111, Parent = reopen})
+    for _, r in ipairs({{0,0,1,153},{1,0,1,255},{2,0,1,153},{3,0,1,51},{0,1,4,255},{4,1,1,204},{5,1,1,102},{0,2,1,102},{1,2,1,204},{2,2,4,255},{6,2,1,204},{7,2,1,51},{2,3,1,51},{3,3,1,204},{4,3,4,255},{8,3,1,102},{4,4,1,51},{5,4,1,204},{6,4,3,255},{9,4,1,153},{6,5,1,153},{7,5,3,255},{10,5,1,153},{7,6,1,102},{8,6,3,255},{11,6,1,102},{8,7,1,102},{9,7,3,255},{12,7,1,51},{9,8,1,102},{10,8,2,255},{12,8,1,153},{10,9,1,204},{11,9,2,255},{13,9,1,51},{10,10,1,102},{11,10,2,255},{13,10,1,153},{11,11,1,204},{12,11,1,255},{13,11,1,204},{11,12,1,204},{12,12,1,255},{13,12,1,204},{10,13,1,102},{11,13,2,255},{13,13,1,153},{10,14,1,204},{11,14,2,255},{13,14,1,51},{9,15,1,153},{10,15,2,255},{12,15,1,153},{8,16,1,102},{9,16,3,255},{12,16,1,51},{7,17,1,102},{8,17,3,255},{11,17,1,102},{6,18,1,153},{7,18,3,255},{10,18,1,153},{4,19,1,51},{5,19,1,204},{6,19,3,255},{9,19,1,153},{2,20,1,51},{3,20,1,204},{4,20,4,255},{8,20,1,102},{0,21,1,102},{1,21,1,204},{2,21,4,255},{6,21,1,204},{7,21,1,51},{0,22,4,255},{4,22,1,204},{5,22,1,102},{0,23,1,153},{1,23,1,255},{2,23,1,153},{3,23,1,51}}) do
+        New("Frame", {Position = UDim2.fromOffset(r[1],r[2]), Size = UDim2.fromOffset(r[3],1),
+            BackgroundColor3 = Theme.Text, BackgroundTransparency = 1-r[4]/255,
+            BorderSizePixel = 0, Active = false, ZIndex = 112, Parent = art})
+    end
+    local function setVisible(visible)
+        if not gui.Parent then return end
+        main.Visible = visible
+        reopen.Visible = not visible
+        if not visible then
+            for _, child in ipairs(gui:GetChildren()) do
+                if child ~= main and child ~= reopen and child:IsA("GuiObject") then child.Visible = false end
+            end
         end
+        Tween(blur, 0.3, { Size = visible and (cfg.Blur or 12) or 0 })
+    end
+    closeButton.Activated:Connect(function() setVisible(false) end)
+    reopen.Activated:Connect(function() setVisible(true) end)
+    UserInputService.InputBegan:Connect(function(input, gp)
+        if not gp and input.KeyCode == Library.ToggleKey then setVisible(not main.Visible) end
     end)
+
 
     function Window:AddCategory(name)
         if order > 0 then
@@ -803,7 +847,7 @@ function Library:CreateWindow(cfg)
 end
 
 local Window = Library:CreateWindow({
-    Title = "NEVERLOSE",
+    Title = "WessHub",
     User  = "Barlas",
     Till  = "Lifetime",
     OnSave = function(flags) print("[Neverlose] saved", flags) end,

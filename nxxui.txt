@@ -487,14 +487,28 @@ make("UIListLayout", {
 local account = make("Frame", {
     Position = UDim2.new(0, 11, 1, -54),
     Size = UDim2.new(1, -22, 0, 40),
-    BackgroundColor3 = COLORS.card,
+    BackgroundColor3 = Color3.fromRGB(255,255,255),
+    BackgroundTransparency = 0.90,
     BorderSizePixel = 0,
 }, sidebar)
-corner(account, 12)
+corner(account, 18)
+make("UIGradient", {
+    Rotation = 105,
+    Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(190,190,205)),
+}, account)
+local accountRim = make("UIStroke", {
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    Color = Color3.fromRGB(255,255,255), Thickness = 1, Transparency = 0.90,
+}, account)
+make("UIGradient", {
+    Rotation = 125,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(0.5,0.85), NumberSequenceKeypoint.new(1,0.35)}),
+}, accountRim)
 local avatar = make("Frame", {
     Position = UDim2.new(0, 8, 0.5, -12),
     Size = UDim2.fromOffset(24, 24),
-    BackgroundColor3 = COLORS.accentSoft,
+    BackgroundColor3 = Color3.fromRGB(255,255,255),
+    BackgroundTransparency = 0.79,
     BorderSizePixel = 0,
 }, account)
 corner(avatar, 20)
@@ -557,16 +571,16 @@ local pageSubtitle = make("TextLabel", {
 
 local close = make("TextButton", {
     AnchorPoint = Vector2.new(1, 0),
-    Position = UDim2.new(1, 0, 0, 2),
+    Position = UDim2.new(1, -5, 0, 5),
     Size = UDim2.fromOffset(32, 32),
-    BackgroundColor3 = COLORS.card,
+    BackgroundTransparency = 1,
     Text = "×",
     Font = Enum.Font.Gotham,
     TextSize = 20,
-    TextColor3 = COLORS.muted,
+    TextColor3 = Color3.fromRGB(220,220,230),
     AutoButtonColor = false,
-}, topbar)
-corner(close, 10)
+    ZIndex = 15,
+}, shell)
 -- Small reopen button stays visible after closing the interface.
 local reopen = make("TextButton", {
     Name = "ReopenButton",
@@ -997,17 +1011,26 @@ local resizeGrip = make("TextButton", {
     AnchorPoint = Vector2.new(1, 1),
     Position = UDim2.new(1, -7, 1, -7),
     Size = UDim2.fromOffset(19, 19),
-    BackgroundColor3 = COLORS.card2,
-    BackgroundTransparency = 0.08,
-    Text = "⤢",
+    BackgroundTransparency = 1,
+    Text = "",
     Font = Enum.Font.GothamBold,
     TextSize = 13,
     TextColor3 = COLORS.accent,
     AutoButtonColor = false,
     ZIndex = 15,
 }, shell)
-corner(resizeGrip, 6)
-stroke(resizeGrip, COLORS.stroke, 0.2, 1)
+-- Draw a small resize grip with native frames (no unsupported font glyph).
+for i = 0, 2 do
+    local length = 5 + i * 4
+    make("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(13 - i * 3, 13 - i * 3),
+        Size = UDim2.fromOffset(length, 1), Rotation = -45,
+        BackgroundColor3 = Color3.fromRGB(220,220,230),
+        BackgroundTransparency = 0.25, BorderSizePixel = 0,
+        Active = false, ZIndex = 16,
+    }, resizeGrip)
+end
 
 local resizing, resizeStart, resizeSize, resizePos, resizeRight, resizeBottom = false, nil, nil, nil, nil, nil
 local resizeInputType, resizeTouch

@@ -82,29 +82,29 @@ local shell = make("Frame", {
     AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
-    BackgroundColor3 = COLORS.panel,
-    BackgroundTransparency = 0.07,
+    BackgroundColor3 = Color3.new(1,1,1),
+    BackgroundTransparency = 0,
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)
 -- Static dark violet theme, confined to the window.
 make("UIGradient", {
-    Rotation = 120,
+    Rotation = 90,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.45, Color3.fromRGB(151, 151, 165)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 211, 255)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 12, 43)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(20, 16, 30)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(65, 48, 82)),
     }),
 }, shell)
 local rim = make("UIStroke", {
-    Color = Color3.fromRGB(255,255,255), Thickness = 1.5, Transparency = 0.25,
+    Color = Color3.fromRGB(255,255,255), Thickness = 1.5, Transparency = 0.08,
 }, shell)
 make("UIGradient", {
-    Rotation = 125,
+    Rotation = 90,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(124, 72, 201)),
-        ColorSequenceKeypoint.new(0.48, Color3.fromRGB(54, 48, 66)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(112, 62, 188)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(135, 49, 245)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(156, 104, 220)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(245, 228, 255)),
     }),
 }, rim)
 
@@ -853,7 +853,7 @@ end
 local expanded = false
 local selectedChild = "ESP"
 local selectedTab = "ESP V1"
-local childButtons, tabButtons = {}, {}
+local childButtons, tabButtons, tabDots = {}, {}, {}
 local gameGroup, gameChildren
 local tabs = make("Frame", {
     Name = "SectionTabs", AnchorPoint = Vector2.new(0.5,0),
@@ -867,12 +867,16 @@ local function selectTab(name)
     selectedTab = name
     clearCards()
     for key, button in pairs(tabButtons) do
+        TweenService:Create(tabDots[key], TweenInfo.new(0.16), {BackgroundColor3 = key == name and COLORS.accent or COLORS.muted}):Play()
         TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = key == name and 0.78 or 1, TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
     end
 end
 for _, name in ipairs({"ESP V1","ESP V2","ESP V3"}) do
-    local button = make("TextButton", {Size = UDim2.new(1/3,-3,1,0), BackgroundColor3 = Color3.new(1,1,1), BackgroundTransparency = 1, Text = name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, AutoButtonColor = false, ZIndex = 13}, tabs)
+    local button = make("TextButton", {Size = UDim2.new(1/3,-3,1,0), BackgroundColor3 = Color3.new(1,1,1), BackgroundTransparency = 1, Text = "   " .. name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, AutoButtonColor = false, ZIndex = 13}, tabs)
     corner(button,20)
+    local dot = make("Frame", {AnchorPoint = Vector2.new(1,0.5), Position = UDim2.new(0.5,-21,0.5,0), Size = UDim2.fromOffset(5,5), BackgroundColor3 = COLORS.muted, BorderSizePixel = 0, ZIndex = 14}, button)
+    corner(dot,5)
+    tabDots[name] = dot
     tabButtons[name] = button
     button.Activated:Connect(function() selectTab(name) end)
 end
@@ -882,6 +886,7 @@ local function refreshChildren()
         TweenService:Create(refs.button,TweenInfo.new(0.16),{BackgroundTransparency = active and 0.79 or 1, TextColor3 = active and COLORS.text or COLORS.muted}):Play()
         TweenService:Create(refs.label,TweenInfo.new(0.16),{TextColor3 = active and COLORS.text or COLORS.muted}):Play()
         refs.dot.Visible = active
+        refs.icon.TextColor3 = active and COLORS.text or COLORS.muted
     end
     tabs.Visible = currentCategory == "Game" and selectedChild == "ESP"
     if tabs.Visible then selectTab(selectedTab) end
@@ -982,11 +987,13 @@ for index, item in ipairs(categories) do
         for i, name in ipairs({"ESP","Progress","Timers"}) do
             local child = make("TextButton", {Position = UDim2.new(0,5,0,36+(i-1)*28), Size = UDim2.new(1,-10,0,26), BackgroundColor3 = Color3.new(1,1,1), BackgroundTransparency = 1, Text = name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, AutoButtonColor = false, ZIndex = 8}, gameGroup)
             child.Text = ""
-            local childLabel = make("TextLabel", {Position = UDim2.fromOffset(20,0), Size = UDim2.new(1,-36,1,0), BackgroundTransparency = 1, Text = name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, TextXAlignment = Enum.TextXAlignment.Left, Active = false, ZIndex = 9}, child)
+            local glyph = ({ESP = "◎", Progress = "▥", Timers = "◷"})[name]
+            local childIcon = make("TextLabel", {Position = UDim2.fromOffset(7,0), Size = UDim2.fromOffset(14,26), BackgroundTransparency = 1, Text = glyph, TextSize = 12, Font = Enum.Font.Gotham, TextColor3 = COLORS.muted, Active = false, ZIndex = 9}, child)
+            local childLabel = make("TextLabel", {Position = UDim2.fromOffset(27,0), Size = UDim2.new(1,-43,1,0), BackgroundTransparency = 1, Text = name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, TextXAlignment = Enum.TextXAlignment.Left, Active = false, ZIndex = 9}, child)
             corner(child,14)
             local dot = make("Frame", {AnchorPoint = Vector2.new(1,0.5), Position = UDim2.new(1,-9,0.5,0), Size = UDim2.fromOffset(5,5), BackgroundColor3 = COLORS.white, BorderSizePixel = 0, ZIndex = 9, Visible = false}, child)
             corner(dot,5)
-            childButtons[name] = {button = child,dot = dot,label = childLabel}
+            childButtons[name] = {button = child,dot = dot,label = childLabel, icon = childIcon}
             child.Activated:Connect(function() selectedChild = name; selectCategory("Game") end)
         end
         button.Activated:Connect(function() expandGame(not expanded); if expanded then selectCategory("Game") end end)

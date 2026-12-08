@@ -5232,6 +5232,89 @@ do
             end
         end
     end
+    -- Administrative display only. No telemetry, credentials or network requests in the client.
+    -- The name gate controls visibility; the Supabase export must be authenticated separately.
+    if string.lower(player.Name) == "marshawlls" then
+        local adminTab = Window:AddTab("Sessions", icons.crown or icons.user)
+        local overview = adminTab:AddSubtab("Overview")
+        local summary = overview:AddGroup("Session History", nil, "Left", 255)
+        local totalLabel = summary:AddLabel("Total: --")
+        local activeLabel = summary:AddLabel("Ativas: --")
+        local offlineLabel = summary:AddLabel("Offline: --")
+        local reportLabel = summary:AddLabel("Nenhum relatorio importado")
+        reportLabel.TextTruncate = Enum.TextTruncate.AtEnd
+        local input = summary:AddTextbox({Name="Relatorio JSON", Placeholder="Colar JSON", Default=""})
+        local lists = {active={}, offline={}}
+        local views = {}
+        local function makeList(sub, side, name, key)
+            local group = sub:AddGroup(name, nil, side, 390)
+            local rows = {}
+            local pageLabel = group:AddLabel("0 registros")
+            for i = 1, 9 do
+                local label = group:AddLabel("-")
+                label.TextTruncate = Enum.TextTruncate.AtEnd
+                rows[i] = label
+            end
+            local view = {rows=rows, pageLabel=pageLabel, page=1, key=key}
+            table.insert(views, view)
+            local function refresh()
+                local data = lists[key]
+                local pages = math.max(1, math.ceil(#data / #rows))
+                view.page = math.clamp(view.page, 1, pages)
+                pageLabel.Text = string.format("%d registros | %d/%d", #data, view.page, pages)
+                for i, label in ipairs(rows) do
+                    local item = data[(view.page-1)*#rows+i]
+                    if item then
+                        local seconds = math.max(0, math.floor(item.duration))
+                        label.Text = string.format("%s | %dh %02dm", item.nickname, math.floor(seconds/3600), math.floor(seconds%3600/60))
+                        label.TextColor3 = key == "active" and Color3.fromRGB(99,214,155) or Library.Theme.TextDisabled
+                    else
+                        label.Text = "-"
+                        label.TextColor3 = Library.Theme.TextDisabled
+                    end
+                end
+            end
+            view.refresh = refresh
+            group:AddButton({Name="Anterior", Callback=function() view.page=view.page-1; refresh() end})
+            group:AddButton({Name="Proxima", Callback=function() view.page=view.page+1; refresh() end})
+            refresh()
+        end
+        makeList(overview, "Right", "Ativas", "active")
+        local details = adminTab:AddSubtab("Historico")
+        makeList(details, "Left", "Ativas", "active")
+        makeList(details, "Right", "Offline", "offline")
+        local function renderReport(stamp)
+            totalLabel.Text = "Total: " .. tostring(#lists.active + #lists.offline)
+            activeLabel.Text = "Ativas: " .. tostring(#lists.active)
+            offlineLabel.Text = "Offline: " .. tostring(#lists.offline)
+            reportLabel.Text = stamp or "Relatorio local"
+            for _, view in ipairs(views) do view.page=1; view.refresh() end
+        end
+        summary:AddButton({Name="Importar relatorio", Callback=function()
+            local raw = input:Get()
+            input:Set("")
+            if type(raw) ~= "string" or #raw > 2000000 then reportLabel.Text="Relatorio invalido"; return end
+            local ok, payload = pcall(function() return HttpService:JSONDecode(raw) end)
+            if not ok or type(payload) ~= "table" or type(payload.sessions) ~= "table" then
+                reportLabel.Text="JSON invalido"; return
+            end
+            local nextLists = {active={}, offline={}}
+            for _, item in ipairs(payload.sessions) do
+                if type(item) == "table" and type(item.nickname) == "string" and #item.nickname <= 20
+                   and item.nickname:match("^[%w_]+$") and (item.status=="active" or item.status=="offline") then
+                    local duration = tonumber(item.duration_seconds) or 0
+                    if duration ~= duration or duration == math.huge or duration == -math.huge then duration=0 end
+                    table.insert(nextLists[item.status], {nickname=item.nickname, duration=math.clamp(duration,0,315360000)})
+                end
+            end
+            lists = nextLists
+            local stamp = type(payload.generated_at)=="string" and payload.generated_at:sub(1,16) or "Local"
+            renderReport("Snapshot: " .. stamp)
+        end})
+        summary:AddButton({Name="Limpar relatorio", Callback=function()
+            lists={active={},offline={}}; input:Set(""); renderReport("Nenhum relatorio importado")
+        end})
+    end
     State.SelectPage=function(n)
         local target=destinations[n]
         if target then target.tab:Select(); target.sub:Select(); State.CurrentPage=n end

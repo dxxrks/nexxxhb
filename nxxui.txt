@@ -165,6 +165,74 @@ function Library:CreateWindow(cfg)
     })
     Window.Main = main
 
+    -- Responsive uniform scale: preserves the original 690 x 500 layout.
+    local rootScale = New("UIScale", { Scale = 1, Parent = main })
+    local function viewport()
+        local camera = workspace.CurrentCamera
+        return camera and camera.ViewportSize or Vector2.new(690, 500)
+    end
+    local function maxScale()
+        local v = viewport()
+        return math.min((v.X - 16) / 690, (v.Y - 16) / 500)
+    end
+    local function clampWindow()
+        local v = viewport()
+        local p = main.AbsolutePosition
+        local w, h = 690 * rootScale.Scale, 500 * rootScale.Scale
+        main.Position = UDim2.fromOffset(math.clamp(p.X, 0, math.max(0, v.X-w)), math.clamp(p.Y, 0, math.max(0, v.Y-h)))
+    end
+    local function centerWindow()
+        local v = viewport()
+        main.Position = UDim2.fromOffset((v.X-690*rootScale.Scale)/2, (v.Y-500*rootScale.Scale)/2)
+    end
+    rootScale.Scale = math.min(1, maxScale() * (UserInputService.TouchEnabled and 0.90 or 1))
+    centerWindow()
+    local grip = New("TextButton", {
+        Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1,-34,1,-34),
+        BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+        Active = true, ZIndex = 100, Parent = main,
+    })
+    for i = 1, 3 do
+        New("Frame", { AnchorPoint = Vector2.new(.5,.5),
+            Position = UDim2.fromOffset(29-i*4,29-i*4),
+            Size = UDim2.fromOffset(5+i*5,2), Rotation = -45,
+            BackgroundColor3 = Theme.TextDisabled, BorderSizePixel = 0,
+            ZIndex = 101, Parent = grip }, { Corner(1) })
+    end
+    local resizeInput, resizeStart, resizeScale, resizeOrigin
+    grip.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            resizeInput, resizeStart, resizeScale = i, i.Position, rootScale.Scale
+            resizeOrigin = main.AbsolutePosition
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if not resizeInput or not gui.Parent then return end
+        if i == resizeInput or (resizeInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = i.Position - resizeStart
+            local v = viewport()
+            local limit = math.max(.05, math.min((v.X-resizeOrigin.X)/690, (v.Y-resizeOrigin.Y)/500))
+            rootScale.Scale = math.clamp(resizeScale + (d.X*690+d.Y*500)/(690^2+500^2), math.min(.35,limit), limit)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i == resizeInput then resizeInput = nil end
+    end)
+    local camera = workspace.CurrentCamera
+    local viewportConnection
+    if camera then
+        viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            rootScale.Scale = math.min(rootScale.Scale, maxScale())
+            centerWindow()
+        end)
+    end
+    gui.Destroying:Connect(function() if viewportConnection then viewportConnection:Disconnect() end end)
+    local function placePopup(popup, x, y, w, h)
+        local v = viewport()
+        popup.Position = UDim2.fromOffset(math.clamp(x,0,math.max(0,v.X-w)), math.clamp(y,0,math.max(0,v.Y-h)))
+    end
+
+
     local function Panel(x, y, w, h, ox, oy, ew, eh, alpha)
         local clip = New("Frame", {
             Size = UDim2.fromOffset(w, h), Position = UDim2.fromOffset(x, y),
@@ -241,20 +309,21 @@ function Library:CreateWindow(cfg)
     Window.Animate = animatePage
 
     do
-        local dragging, dragStart, startPos
+        local dragging, dragStart, startPos, dragInput
         local dragArea = New("Frame", { Size = UDim2.fromOffset(170, 60), BackgroundTransparency = 1, Parent = main })
         local function begin(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                dragging, dragStart, startPos = true, input.Position, main.Position
+                dragging, dragStart, startPos, dragInput = true, input.Position, main.Position, input
                 input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
             end
         end
         dragArea.InputBegan:Connect(begin)
         topbar.InputBegan:Connect(begin)
         UserInputService.InputChanged:Connect(function(input)
-            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            if dragging and (input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
                 local d = input.Position - dragStart
                 main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+                clampWindow()
             end
         end)
     end
@@ -503,7 +572,7 @@ function Library:CreateWindow(cfg)
                         open = true
                         build()
                         local ap = box.AbsolutePosition
-                        popup.Position = UDim2.fromOffset(ap.X, ap.Y + 22 + (gui.IgnoreGuiInset and 0 or 0))
+                        placePopup(popup, ap.X, ap.Y + box.AbsoluteSize.Y, 130, math.min(#items, 8)*20)
                         popup.Visible = true
                         Tween(popup, .2, { Size = UDim2.fromOffset(130, math.min(#items, 8) * 20) })
                     end
@@ -518,7 +587,7 @@ function Library:CreateWindow(cfg)
                     box.MouseLeave:Connect(function() Tween(box, .2, { BackgroundColor3 = Theme.FrameInactive }) end)
                     box.MouseButton1Click:Connect(function() if open then obj:Close() else obj:Open() end end)
                     UserInputService.InputBegan:Connect(function(i)
-                        if open and i.UserInputType == Enum.UserInputType.MouseButton1 then
+                        if open and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
                             local m, p, s = i.Position, popup.AbsolutePosition, popup.AbsoluteSize
                             local b, bs = box.AbsolutePosition, box.AbsoluteSize
                             local inPop = m.X >= p.X and m.X <= p.X + s.X and m.Y >= p.Y and m.Y <= p.Y + s.Y
@@ -642,14 +711,14 @@ function Library:CreateWindow(cfg)
                     prev.MouseButton1Click:Connect(function()
                         pop.Visible = not pop.Visible
                         local ap = prev.AbsolutePosition
-                        pop.Position = UDim2.fromOffset(ap.X + 24, ap.Y)
+                        placePopup(pop, ap.X + prev.AbsoluteSize.X + 8, ap.Y, 180, 214)
                     end)
                     UserInputService.InputBegan:Connect(function(i)
-                        if pop.Visible and i.UserInputType == Enum.UserInputType.MouseButton1 then
+                        if pop.Visible and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
                             local m, p, sz = i.Position, pop.AbsolutePosition, pop.AbsoluteSize
                             local b = prev.AbsolutePosition
                             local inPop = m.X >= p.X and m.X <= p.X + sz.X and m.Y >= p.Y and m.Y <= p.Y + sz.Y
-                            local inPrev = m.X >= b.X and m.X <= b.X + 16 and m.Y >= b.Y and m.Y <= b.Y + 16
+                            local inPrev = m.X >= b.X and m.X <= b.X + prev.AbsoluteSize.X and m.Y >= b.Y and m.Y <= b.Y + prev.AbsoluteSize.Y
                             if not inPop and not inPrev then pop.Visible = false end
                         end
                     end)

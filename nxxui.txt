@@ -4651,7 +4651,8 @@ do
     end
     local function line(a,b,color,alpha,objectLine)
         local d=b-a
-        if d.Magnitude<0.3 then return end
+        local length=d.Magnitude
+        if length<0.3 then return end
         used=used+1
         local f=pool[used]
         if not f then
@@ -4664,13 +4665,22 @@ do
         end
         local m=(a+b)*0.5
         f.Position=UDim2.fromOffset(m.X,m.Y)
-        f.Size=UDim2.fromOffset(d.Magnitude+(objectLine and 0.8 or 0),1.7)
+        f.Size=UDim2.fromOffset(length+(objectLine and 0.8 or 0),1.7)
         f.Rotation=math.deg(math.atan2(d.Y,d.X))
         f.BackgroundColor3=color
         f.BackgroundTransparency=alpha
         f.Visible=true
     end
     local function drawPolys(polys,color,alpha,objectLine)
+    if alpha>=1 or #polys==0 then return end
+    -- Um unico poligono nao precisa passar pelo recorte de intersecoes.
+    if #polys==1 then
+        local poly=polys[1]
+        for j,a in ipairs(poly) do
+            line(a,poly[j%#poly+1],color,alpha,objectLine)
+        end
+        return
+    end
     if alpha<1 then
         for i,poly in ipairs(polys) do
             for j,a in ipairs(poly) do
@@ -4702,7 +4712,9 @@ do
     local objectCache = {PC={}, Tube={}}
     local lastScan = -math.huge
     local lastMap, lastPC, lastTube
-    -- Lightweight object outlines: one cached bounding volume per object.
+    -- Geometria em cache: ate tres volumes por PC, um por capsula.
+    -- Prioriza componentes identificaveis; em modelos sem nomes descritivos,
+    -- usa a geometria dos componentes principais como fallback.
     local function cacheObjects(kind)
         local result, selected = {}, {}
         local objects = findMapObjects(kind)
@@ -4720,45 +4732,60 @@ do
                 if cf and size then
                     -- Geometria simplificada por componentes, em cache.
                     local volumes = {}
-                    local function volume(frame, dimensions, rounded)
+                    local function volume(frame, dimensions)
                         local corners = {}
-                        local function sample(x,y,z)
-                            corners[#corners+1] = frame:PointToWorldSpace(dimensions*Vector3.new(x,y,z)*0.5)
-                        end
-                        if rounded then
-                            for i=0,11 do
-                                local angle=i*math.pi/6
-                                local x,z=math.cos(angle),math.sin(angle)
-                                sample(x,-0.88,z); sample(x,0.88,z)
-                                sample(x*0.72,-1,z*0.72); sample(x*0.72,1,z*0.72)
-                            end
-                        else
-                            for x=-1,1,2 do for y=-1,1,2 do for z=-1,1,2 do
-                                sample(x,y,z)
-                            end end end
-                        end
+                        local half=dimensions*0.5
+                        for x=-1,1,2 do for y=-1,1,2 do for z=-1,1,2 do
+                            corners[#corners+1]=frame:PointToWorldSpace(Vector3.new(half.X*x,half.Y*y,half.Z*z))
+                        end end end
                         volumes[#volumes+1]=corners
                     end
                     if kind == "PC" and object:IsA("Model") then
-                        -- Mantém exatamente a seleção original dos componentes principais do PC.
+                        -- Contorno simplificado: monitor, bloco/base e suporte de ligacao.
+                        -- Sem volumes extras de detalhes, molduras ou adornos pequenos.
                         local parts={}
                         for _,part in ipairs(object:GetDescendants()) do
                             if part:IsA("BasePart") and part.Transparency<0.95 then
                                 local v=part.Size
-                                parts[#parts+1]={part=part,weight=v.X*v.Y*v.Z}
+                                parts[#parts+1]={part=part,weight=v.X*v.Y*v.Z,name=part.Name:lower()}
                             end
                         end
                         table.sort(parts,function(a,b) return a.weight>b.weight end)
-                        for i=1,math.min(5,#parts) do
-                            local part=parts[i].part
-                            volume(part.CFrame,part.Size,false)
+                        local chosen={}
+                        local function matches(name,words)
+                            for _,word in ipairs(words) do
+                                if name:find(word,1,true) then return true end
+                            end
+                            return false
+                        end
+                        local function named(words)
+                            for _,record in ipairs(parts) do
+                                if not chosen[record.part] and matches(record.name,words) then return record end
+                            end
+                        end
+                        local function take(record)
+                            if not record or chosen[record.part] then return end
+                            local part=record.part
+                            chosen[part]=true
+                            volume(part.CFrame,part.Size)
+                        end
+                        local monitor=named({"monitor","screen","display"})
+                        take(monitor)
+                        local support=named({"connector","stand","support","neck","stem","pole"})
+                        local base=named({"base","block","case","tower","body","table","desk"})
+                        if base~=support then take(base) end
+                        take(support)
+                        -- Se as pecas forem genericas (ex.: Part), mantem as maiores.
+                        for _,record in ipairs(parts) do
+                            if #volumes>=3 then break end
+                            take(record)
                         end
                     elseif kind == "Tube" then
                         -- Cápsula: um único contorno externo do bounding box do modelo.
                         -- Só 8 vértices são projetados por frame; sem anéis ou peças duplicadas.
-                        volume(cf,size * 0.90,false)
+                        volume(cf,size * 0.90)
                     end
-                    if #volumes==0 then volume(cf,size,false) end
+                    if #volumes==0 then volume(cf,size) end
                     result[#result+1] = {object=object, volumes=volumes}
                 end
             end
@@ -4768,21 +4795,23 @@ do
     local function render()
         used=0
         local camera=Workspace.CurrentCamera
-        if camera then
+        if camera and playerEnabled then
             for _,plr in ipairs(Players:GetPlayers()) do
                 local char=plr.Character
-                if playerEnabled and plr~=player and char and char.Parent then
+                if plr~=player and char and char.Parent then
                     local role=char:FindFirstChild("BeastPowers") and "Beast" or "Survivor"
                     local color=ESPConfig["V3"..role.."Outline"]
                     local alpha=ESPConfig["V3"..role.."OutlineTransparency"]
-                    local polys={}
-                    for _,part in ipairs(char:GetChildren()) do
-                        if part:IsA("BasePart") and part.Name~="HumanoidRootPart" and part.Transparency<1 then
-                            local poly=polygon(part,camera)
-                            if poly and #poly>=3 then polys[#polys+1]=poly end
+                    if alpha<1 then
+                        local polys={}
+                        for _,part in ipairs(char:GetChildren()) do
+                            if part:IsA("BasePart") and part.Name~="HumanoidRootPart" and part.Transparency<1 then
+                                local poly=polygon(part,camera)
+                                if poly and #poly>=3 then polys[#polys+1]=poly end
+                            end
                         end
+                        drawPolys(polys,color,alpha)
                     end
-                    drawPolys(polys,color,alpha)
                 end
             end
         end
@@ -4826,7 +4855,10 @@ do
         else
             lastPC, lastTube = nil, nil
         end
-        for i=used+1,#pool do pool[i].Visible=false end
+        for i=used+1,#pool do
+            local frame=pool[i]
+            if frame.Visible then frame.Visible=false end
+        end
     end
     local function stop()
         if connection then connection:Disconnect(); connection=nil end

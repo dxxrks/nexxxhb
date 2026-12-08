@@ -849,8 +849,8 @@ local function selectCategory(name)
     for category, refs in pairs(navButtons) do
         local active = category == name
         TweenService:Create(refs.button, TweenInfo.new(0.18), {
-            BackgroundTransparency = active and 0.14 or 0.78,
-            BackgroundColor3 = active and COLORS.card2 or COLORS.panel,
+            BackgroundTransparency = active and 0.79 or 0.90,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         }):Play()
         refs.label.TextColor3 = active and COLORS.text or COLORS.muted
         refs.icon.TextColor3 = refs.label.TextColor3
@@ -860,11 +860,23 @@ end
 for index, item in ipairs(categories) do
     local button = make("TextButton", {
         Name = item.name .. "Button", Size = UDim2.new(1, -3, 0, 36),
-        BackgroundColor3 = COLORS.card2, BackgroundTransparency = 0.78,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.90,
         Text = "", AutoButtonColor = false, Active = true, ZIndex = 7,
         LayoutOrder = index,
     }, nav)
-    corner(button, 10)
+    corner(button, 18)
+    make("UIGradient", {
+        Rotation = 105,
+        Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(190,190,205)),
+    }, button)
+    local rim = make("UIStroke", {
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Color = Color3.fromRGB(255,255,255), Thickness = 1, Transparency = 0.90,
+    }, button)
+    make("UIGradient", {
+        Rotation = 125,
+        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(0.5,0.85), NumberSequenceKeypoint.new(1,0.35)}),
+    }, rim)
     local icon = make("TextLabel", {
         Position = UDim2.fromOffset(6, 0), Size = UDim2.fromOffset(17, 36),
         BackgroundTransparency = 1, Text = item.icon, Font = Enum.Font.Gotham,

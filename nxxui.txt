@@ -17,7 +17,7 @@ if old then old:Destroy() end
 
 local COLORS = {
     backdrop = Color3.fromRGB(8, 8, 13),
-    panel = Color3.fromRGB(17, 17, 23),
+    panel = Color3.fromRGB(17, 15, 23),
     card = Color3.fromRGB(25, 25, 33),
     card2 = Color3.fromRGB(30, 30, 39),
     stroke = Color3.fromRGB(49, 48, 61),
@@ -82,7 +82,7 @@ local shell = make("Frame", {
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
     BackgroundColor3 = COLORS.panel,
-    BackgroundTransparency = 0.04,
+    BackgroundTransparency = 0.12,
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)
@@ -96,18 +96,11 @@ local sizeConstraint = make("UISizeConstraint", {
 local sidebar = make("Frame", {
     Name = "Sidebar",
     Size = UDim2.new(0, 184, 1, 0),
-    BackgroundColor3 = Color3.fromRGB(13, 13, 19),
-    BackgroundTransparency = 0.08,
+    BackgroundColor3 = COLORS.panel,
+    BackgroundTransparency = 1,
     BorderSizePixel = 0,
 }, shell)
 corner(sidebar, 20)
-
-local sideMask = make("Frame", {
-    Position = UDim2.new(1, -16, 0, 0),
-    Size = UDim2.new(0, 16, 1, 0),
-    BackgroundColor3 = sidebar.BackgroundColor3,
-    BorderSizePixel = 0,
-}, sidebar)
 
 local brand = make("TextLabel", {
     Position = UDim2.new(0, 14, 0, 39),
@@ -412,6 +405,16 @@ for _, p in ipairs(logoRuns) do
         BorderSizePixel = 0, Active = false,
     }, brandLogo)
 end
+
+local headerDivider = make("Frame", {
+    Name = "HeaderDivider",
+    Position = UDim2.new(0, 9, 0, 78),
+    Size = UDim2.new(1, -18, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(180, 174, 196),
+    BackgroundTransparency = 0.86,
+    BorderSizePixel = 0,
+    Active = false,
+}, sidebar)
 
 local nav = make("ScrollingFrame", {
     Name = "CategoryNavigation",
@@ -1026,6 +1029,8 @@ local function adapt()
         brand.Size = UDim2.new(1, -14, 0, 28)
         brandLogo.Position = UDim2.fromOffset(8, 8)
         brandLogo.Size = UDim2.fromOffset(28, 19)
+        headerDivider.Position = UDim2.new(0, 6, 0, 63)
+        headerDivider.Size = UDim2.new(1, -12, 0, 1)
         nav.Position = UDim2.new(0, 6, 0, 66)
         nav.Size = UDim2.new(1, -12, 1, -125)
         nav.ScrollBarThickness = 2
@@ -1056,6 +1061,8 @@ local function adapt()
         brand.Size = UDim2.new(1, -22, 0, 28)
         brandLogo.Position = UDim2.fromOffset(14, 9)
         brandLogo.Size = UDim2.fromOffset(32, 22)
+        headerDivider.Position = UDim2.new(0, 9, 0, 78)
+        headerDivider.Size = UDim2.new(1, -18, 0, 1)
         nav.Position = UDim2.new(0, 9, 0, 86)
         nav.Size = UDim2.new(1, -18, 1, -151)
         for _, refs in pairs(navButtons) do

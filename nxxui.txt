@@ -83,11 +83,46 @@ local shell = make("Frame", {
     Position = UDim2.fromScale(0.5, 0.5),
     Size = UDim2.new(0.88, 0, 0.82, 0),
     BackgroundColor3 = COLORS.panel,
-    BackgroundTransparency = 0.18,
+    BackgroundTransparency = 0.30,
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)
-stroke(shell, COLORS.stroke, 0.22, 1)
+-- Lightweight liquid-glass approximation: static gradients, no global blur.
+local glassRim = make("UIStroke", {
+    Color = Color3.fromRGB(255, 255, 255),
+    Thickness = 1.3,
+    Transparency = 0.15,
+}, shell)
+make("UIGradient", {
+    Rotation = 125,
+    Color = ColorSequence.new(Color3.fromRGB(240, 245, 255), Color3.fromRGB(155, 165, 190)),
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.18),
+        NumberSequenceKeypoint.new(0.24, 0.55),
+        NumberSequenceKeypoint.new(0.52, 0.88),
+        NumberSequenceKeypoint.new(0.78, 0.75),
+        NumberSequenceKeypoint.new(1, 0.30),
+    }),
+}, glassRim)
+local glassReflection = make("Frame", {
+    Name = "GlassReflection",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+    BorderSizePixel = 0,
+    Active = false,
+    ZIndex = 1,
+}, shell)
+corner(glassReflection, 20)
+make("UIGradient", {
+    Rotation = 115,
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.84),
+        NumberSequenceKeypoint.new(0.18, 0.94),
+        NumberSequenceKeypoint.new(0.48, 1),
+        NumberSequenceKeypoint.new(0.82, 0.99),
+        NumberSequenceKeypoint.new(1, 0.91),
+    }),
+}, glassReflection)
 
 local sizeConstraint = make("UISizeConstraint", {
     MinSize = Vector2.new(0, 0),

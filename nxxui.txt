@@ -103,7 +103,7 @@ local sidebar = make("Frame", {
 corner(sidebar, 20)
 
 local brand = make("TextLabel", {
-    Position = UDim2.new(0, 14, 0, 39),
+    Position = UDim2.new(0, 14, 0, 33),
     Size = UDim2.new(1, -38, 0, 34),
     BackgroundTransparency = 1,
     Text = "WessH Hub",
@@ -412,6 +412,16 @@ local headerDivider = make("Frame", {
     Size = UDim2.new(0, 1, 1, -20),
     BackgroundColor3 = Color3.fromRGB(180, 174, 196),
     BackgroundTransparency = 0.86,
+    BorderSizePixel = 0,
+    Active = false,
+}, sidebar)
+
+local horizontalDivider = make("Frame", {
+    Name = "HeaderHorizontalDivider",
+    Position = UDim2.new(0, 9, 0, 70),
+    Size = UDim2.new(1, -18, 0, 1),
+    BackgroundColor3 = Color3.fromRGB(180, 174, 196),
+    BackgroundTransparency = 0.92,
     BorderSizePixel = 0,
     Active = false,
 }, sidebar)
@@ -1025,10 +1035,12 @@ local function adapt()
         content.Position = UDim2.new(0, 104, 0, 0)
         content.Size = UDim2.new(1, -104, 1, 0)
         brand.TextSize = 12
-        brand.Position = UDim2.new(0, 8, 0, 34)
+        brand.Position = UDim2.new(0, 8, 0, 28)
         brand.Size = UDim2.new(1, -14, 0, 28)
         brandLogo.Position = UDim2.fromOffset(8, 8)
         brandLogo.Size = UDim2.fromOffset(28, 19)
+        horizontalDivider.Position = UDim2.new(0, 6, 0, 60)
+        horizontalDivider.Size = UDim2.new(1, -12, 0, 1)
         nav.Position = UDim2.new(0, 6, 0, 66)
         nav.Size = UDim2.new(1, -12, 1, -125)
         nav.ScrollBarThickness = 2
@@ -1055,10 +1067,12 @@ local function adapt()
         content.Position = UDim2.new(0, 150, 0, 0)
         content.Size = UDim2.new(1, -150, 1, 0)
         brand.TextSize = 15
-        brand.Position = UDim2.new(0, 14, 0, 39)
+        brand.Position = UDim2.new(0, 14, 0, 33)
         brand.Size = UDim2.new(1, -22, 0, 28)
         brandLogo.Position = UDim2.fromOffset(14, 9)
         brandLogo.Size = UDim2.fromOffset(32, 22)
+        horizontalDivider.Position = UDim2.new(0, 9, 0, 70)
+        horizontalDivider.Size = UDim2.new(1, -18, 0, 1)
         nav.Position = UDim2.new(0, 9, 0, 86)
         nav.Size = UDim2.new(1, -18, 1, -151)
         for _, refs in pairs(navButtons) do

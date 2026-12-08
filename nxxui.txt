@@ -468,8 +468,8 @@ local horizontalDivider = make("Frame", {
 
 local nav = make("ScrollingFrame", {
     Name = "CategoryNavigation",
-    Position = UDim2.new(0, 11, 0, 86),
-    Size = UDim2.new(1, -22, 1, -151),
+    Position = UDim2.new(0, 11, 0, 76),
+    Size = UDim2.new(1, -22, 1, -141),
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
     ScrollBarThickness = 2,
@@ -870,22 +870,22 @@ local gameGroup, gameChildren
 local tabs = make("Frame", {
     Name = "SectionTabs", AnchorPoint = Vector2.new(0.5,0),
     Position = UDim2.new(0.5,-12,0,8), Size = UDim2.new(0.86,-20,0,26),
-    BackgroundColor3 = Color3.fromRGB(25,22,33), BackgroundTransparency = 0,
+    BackgroundColor3 = Color3.fromRGB(25,22,33), BackgroundTransparency = 1,
     Visible = false, ZIndex = 12,
 }, content)
-corner(tabs, 20)
-make("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0,3)}, tabs)
+make("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0,6)}, tabs)
 local function selectTab(name)
     selectedTab = name
     clearCards()
     for key, button in pairs(tabButtons) do
         TweenService:Create(tabDots[key], TweenInfo.new(0.16), {BackgroundColor3 = key == name and COLORS.accent or COLORS.muted}):Play()
-        TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = key == name and 0 or 1, BackgroundColor3 = Color3.fromRGB(49,40,65), TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
+        TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = 0, BackgroundColor3 = key == name and Color3.fromRGB(49,40,65) or Color3.fromRGB(28,25,36), TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
     end
 end
 for _, name in ipairs({"ESP V1","ESP V2","ESP V3"}) do
-    local button = make("TextButton", {Size = UDim2.new(1/3,-3,1,0), BackgroundColor3 = Color3.new(1,1,1), BackgroundTransparency = 1, Text = "   " .. name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, AutoButtonColor = false, ZIndex = 13}, tabs)
-    corner(button,20)
+    local button = make("TextButton", {Size = UDim2.new(1/3,-4,1,0), BackgroundColor3 = Color3.fromRGB(28,25,36), BackgroundTransparency = 0, Text = "   " .. name, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = COLORS.muted, AutoButtonColor = false, ZIndex = 13}, tabs)
+    corner(button, 18)
+    make("UIStroke", {ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(255,255,255), Thickness = 1, Transparency = 0.90}, button)
     local dot = make("Frame", {AnchorPoint = Vector2.new(1,0.5), Position = UDim2.new(0.5,-21,0.5,0), Size = UDim2.fromOffset(5,5), BackgroundColor3 = COLORS.muted, BorderSizePixel = 0, ZIndex = 14}, button)
     corner(dot,5)
     tabDots[name] = dot
@@ -1025,10 +1025,10 @@ local function adapt()
         brand.Size = UDim2.new(1, -14, 0, 28)
         brandLogo.Position = UDim2.fromOffset(8, 8)
         brandLogo.Size = UDim2.fromOffset(28, 19)
-        horizontalDivider.Position = UDim2.new(0, 6, 0, 60)
+        horizontalDivider.Position = UDim2.new(0, 6, 0, 56)
         horizontalDivider.Size = UDim2.new(1, -12, 0, 1)
-        nav.Position = UDim2.new(0, 6, 0, 66)
-        nav.Size = UDim2.new(1, -12, 1, -125)
+        nav.Position = UDim2.new(0, 6, 0, 60)
+        nav.Size = UDim2.new(1, -12, 1, -119)
         nav.ScrollBarThickness = 2
         account.Position = UDim2.new(0, 5, 1, -48)
         account.Size = UDim2.new(1, -10, 0, 36)
@@ -1059,8 +1059,8 @@ local function adapt()
         brandLogo.Size = UDim2.fromOffset(32, 22)
         horizontalDivider.Position = UDim2.new(0, 9, 0, 70)
         horizontalDivider.Size = UDim2.new(1, -18, 0, 1)
-        nav.Position = UDim2.new(0, 9, 0, 86)
-        nav.Size = UDim2.new(1, -18, 1, -151)
+        nav.Position = UDim2.new(0, 9, 0, 76)
+        nav.Size = UDim2.new(1, -18, 1, -141)
         for _, refs in pairs(navButtons) do
             refs.icon.Visible = true
             refs.label.Position = UDim2.new(0, 34, 0, 0)

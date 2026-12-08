@@ -95,7 +95,7 @@ local sizeConstraint = make("UISizeConstraint", {
 
 local sidebar = make("Frame", {
     Name = "Sidebar",
-    Size = UDim2.new(0, 184, 1, 0),
+    Size = UDim2.new(0, 166, 1, 0),
     BackgroundColor3 = COLORS.panel,
     BackgroundTransparency = 1,
     BorderSizePixel = 0,
@@ -484,8 +484,8 @@ make("TextLabel", {
 
 local content = make("Frame", {
     Name = "Content",
-    Position = UDim2.new(0, 184, 0, 0),
-    Size = UDim2.new(1, -184, 1, 0),
+    Position = UDim2.new(0, 166, 0, 0),
+    Size = UDim2.new(1, -166, 1, 0),
     BackgroundTransparency = 1,
 }, shell)
 
@@ -855,9 +855,9 @@ local function adapt()
     if UserInputService.TouchEnabled or viewport.X < 720 then
         -- Compact portrait/mobile layout; no fixed minimum size that clips the UI.
         shell.Size = UDim2.new(0.64, 0, 0.90, 0)
-        sidebar.Size = UDim2.new(0, 104, 1, 0)
-        content.Position = UDim2.new(0, 104, 0, 0)
-        content.Size = UDim2.new(1, -104, 1, 0)
+        sidebar.Size = UDim2.new(0, 120, 1, 0)
+        content.Position = UDim2.new(0, 120, 0, 0)
+        content.Size = UDim2.new(1, -120, 1, 0)
         brand.TextSize = 12
         brand.Position = UDim2.new(0, 8, 0, 28)
         brand.Size = UDim2.new(1, -14, 0, 28)
@@ -887,9 +887,9 @@ local function adapt()
         reopen.Position = UDim2.new(1, -14, 1, -16)
     else
         shell.Size = UDim2.new(0.88, 0, 0.82, 0)
-        sidebar.Size = UDim2.new(0, 150, 1, 0)
-        content.Position = UDim2.new(0, 150, 0, 0)
-        content.Size = UDim2.new(1, -150, 1, 0)
+        sidebar.Size = UDim2.new(0, 166, 1, 0)
+        content.Position = UDim2.new(0, 166, 0, 0)
+        content.Size = UDim2.new(1, -166, 1, 0)
         brand.TextSize = 15
         brand.Position = UDim2.new(0, 14, 0, 33)
         brand.Size = UDim2.new(1, -22, 0, 28)

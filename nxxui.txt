@@ -2842,12 +2842,12 @@ local function scanProgressObjects()
     -- pois portas/objetos podem ser reparentados durante a partida.
     for _, obj in ipairs(Workspace:GetDescendants()) do
         local n = obj.Name:lower()
-        if not string.find(n,"trigger") and validMapObject(obj) then
+        if not string.find(n,"trigger") then
             local kind
             if string.find(n,"computertable",1,true) then kind="computer"
             elseif string.find(n,"exitdoor",1,true) then kind="exit"
             elseif n=="singledoor" or n=="doubledoor" then kind="door" end
-            if kind then
+            if kind and validMapObject(obj) then
                 local old = ProgressObjects[kind == "computer" and "computers" or (kind=="exit" and "exits" or "doors")][obj]
                 local record = old or {progress=0,playerName="",hackerCount=0,lastProgress=0,lastUpdateTime=tick(),progressVelocity=0,timeRemaining=nil,lastUpdate=tick()}
                 local bucket = kind=="computer" and nextObjects.computers or (kind=="exit" and nextObjects.exits or nextObjects.doors)
@@ -4667,65 +4667,88 @@ do
         f.Position=UDim2.fromOffset(m.X,m.Y)
         f.Size=UDim2.fromOffset(length+(objectLine and 0.8 or 0),1.7)
         f.Rotation=math.deg(math.atan2(d.Y,d.X))
-        f.BackgroundColor3=color
-        f.BackgroundTransparency=alpha
-        f.Visible=true
+        if f.BackgroundColor3~=color then f.BackgroundColor3=color end
+        if f.BackgroundTransparency~=alpha then f.BackgroundTransparency=alpha end
+        if not f.Visible then f.Visible=true end
     end
+    -- Scratch buffers reused for every edge: same clipping algorithm, no
+    -- per-edge interval tables or garbage-collection spikes.
+    local intervalsA, intervalsB = {}, {}
     local function drawPolys(polys,color,alpha,objectLine)
-    if alpha>=1 or #polys==0 then return end
-    -- Um unico poligono nao precisa passar pelo recorte de intersecoes.
-    if #polys==1 then
-        local poly=polys[1]
-        for j,a in ipairs(poly) do
-            line(a,poly[j%#poly+1],color,alpha,objectLine)
+        local count=#polys
+        if alpha>=1 or count==0 then return end
+        if count==1 then
+            local poly=polys[1]
+            for j,a in ipairs(poly) do line(a,poly[j%#poly+1],color,alpha,objectLine) end
+            return
         end
-        return
-    end
-    if alpha<1 then
         for i,poly in ipairs(polys) do
             for j,a in ipairs(poly) do
                 local b=poly[j%#poly+1]
-                local intervals={{0,1}}
+                local intervals, scratch=intervalsA,intervalsB
+                local n=2
+                intervals[1],intervals[2]=0,1
                 for k,other in ipairs(polys) do
                     if k~=i then
                         local lo,hi=covered(a,b,other)
                         if lo then
-                            local nextIntervals={}
-                            for _,r in ipairs(intervals) do
-                                if hi<=r[1] or lo>=r[2] then nextIntervals[#nextIntervals+1]=r
+                            local m=0
+                            for r=1,n,2 do
+                                local first,last=intervals[r],intervals[r+1]
+                                if hi<=first or lo>=last then
+                                    scratch[m+1],scratch[m+2]=first,last; m=m+2
                                 else
-                                    if lo>r[1] then nextIntervals[#nextIntervals+1]={r[1],lo} end
-                                    if hi<r[2] then nextIntervals[#nextIntervals+1]={hi,r[2]} end
+                                    if lo>first then scratch[m+1],scratch[m+2]=first,lo; m=m+2 end
+                                    if hi<last then scratch[m+1],scratch[m+2]=hi,last; m=m+2 end
                                 end
                             end
-                            intervals=nextIntervals
-                            if #intervals==0 then break end
+                            intervals,scratch=scratch,intervals
+                            n=m
+                            if n==0 then break end
                         end
                     end
                 end
-                for _,r in ipairs(intervals) do line(a:Lerp(b,r[1]),a:Lerp(b,r[2]),color,alpha,objectLine) end
+                for r=1,n,2 do line(a:Lerp(b,intervals[r]),a:Lerp(b,intervals[r+1]),color,alpha,objectLine) end
             end
         end
-    end
     end
     local playerEnabled = false
     local objectCache = {PC={}, Tube={}}
     local lastScan = -math.huge
     local lastMap, lastPC, lastTube
+    local cacheMap, scanBusy
+    local scanGeneration = 0
+    local kinds = {"PC","Tube"}
+    local function collectObjects(map, pc, tube, alive)
+        local found = {PC={},Tube={}}
+        if not map then return found end
+        for i,object in ipairs(map:GetDescendants()) do
+            local lower=object.Name:lower()
+            if pc and object:IsA("Model") and lower=="computertable" then
+                found.PC[#found.PC+1]=object
+            end
+            if tube and (object:IsA("Model") or object:IsA("BasePart")) and
+                (lower:find("freeze",1,true) or lower:find("tube",1,true) or lower:find("pod",1,true)) then
+                found.Tube[#found.Tube+1]=object
+            end
+            if i%128==0 then task.wait(); if not alive() then return nil end end
+        end
+        return found
+    end
     -- Geometria em cache: ate tres volumes por PC, um por capsula.
     -- Prioriza componentes identificaveis; em modelos sem nomes descritivos,
     -- usa a geometria dos componentes principais como fallback.
-    local function cacheObjects(kind)
+    local function cacheObjects(kind, objects, alive)
         local result, selected = {}, {}
-        local objects = findMapObjects(kind)
         for _, object in ipairs(objects) do selected[object] = true end
-        for _, object in ipairs(objects) do
+        for index, object in ipairs(objects) do
+            if index%4==0 then task.wait(); if not alive() then return nil end end
             local ancestor, nested = object.Parent, false
             while ancestor do
                 if selected[ancestor] then nested = true; break end
                 ancestor = ancestor.Parent
             end
-            if not nested then
+            if not nested and object.Parent then
                 local cf, size
                 if object:IsA("Model") then cf, size = object:GetBoundingBox()
                 elseif object:IsA("BasePart") then cf, size = object.CFrame, object.Size end
@@ -4792,6 +4815,47 @@ do
         end
         return result
     end
+    local function requestScan()
+        local map=getCurrentMap()
+        local pc,tube=FeatureState.PCESP,FeatureState.TubeESP
+        if map~=lastMap or pc~=lastPC or tube~=lastTube then
+            scanGeneration=scanGeneration+1
+            lastMap,lastPC,lastTube=map,pc,tube
+            lastScan=-math.huge
+            if cacheMap~=map then objectCache={PC={},Tube={}}; cacheMap=map end
+            if not pc then objectCache.PC={} end
+            if not tube then objectCache.Tube={} end
+        end
+        if not (pc or tube) or scanBusy or os.clock()-lastScan<1 then return end
+        lastScan=os.clock()
+        scanBusy=true
+        local generation=scanGeneration
+        local function alive()
+            return screenGui.Parent~=nil and generation==scanGeneration and getCurrentMap()==map
+                and FeatureState.PCESP==pc and FeatureState.TubeESP==tube
+        end
+        task.defer(function()
+            local ok,err=pcall(function()
+                if not alive() then return end
+                local found=collectObjects(map,pc,tube,alive)
+                if not found then return end
+                local result={PC={},Tube={}}
+                for _,kind in ipairs(kinds) do
+                    if not alive() then return end
+                    if (kind=="PC" and pc) or (kind=="Tube" and tube) then
+                        local entries=cacheObjects(kind,found[kind],alive)
+                        if not entries then return end
+                        result[kind]=entries
+                    end
+                end
+                if alive() then objectCache,cacheMap=result,map end
+            end)
+            scanBusy=false
+            if not ok then warn("[WessH object cache] "..tostring(err)) end
+        end)
+    end
+    local objectPoints={}
+    local objectPolys={}
     local function render()
         used=0
         local camera=Workspace.CurrentCamera
@@ -4817,43 +4881,38 @@ do
         end
         if camera and (FeatureState.PCESP or FeatureState.TubeESP) then
             local map = getCurrentMap()
-            local now = os.clock()
-            if map ~= lastMap or now-lastScan >= 1 or lastPC ~= FeatureState.PCESP or lastTube ~= FeatureState.TubeESP then
-                lastMap, lastScan = map, now
-                lastPC, lastTube = FeatureState.PCESP, FeatureState.TubeESP
-                for _,kind in ipairs({"PC","Tube"}) do
-                    objectCache[kind] = FeatureState[kind.."ESP"] and cacheObjects(kind) or {}
-                end
-            end
-            for _,kind in ipairs({"PC","Tube"}) do
+            local viewport=camera.ViewportSize
+            for _,kind in ipairs(kinds) do
                 if FeatureState[kind.."ESP"] then
                     local color=ESPConfig[kind.."Outline"]
                     local alpha=ESPConfig[kind.."OutlineTransparency"]
                     if alpha<1 then
                         for _,entry in ipairs(objectCache[kind]) do
-                            if map and entry.object.Parent and entry.object:IsDescendantOf(map) then
-                                local polys={}
+                            if map and cacheMap==map and entry.object.Parent and entry.object:IsDescendantOf(map) then
+                                table.clear(objectPolys)
                                 for _,corners in ipairs(entry.volumes) do
-                                    local points,valid={},true
+                                    table.clear(objectPoints)
+                                    local valid=true
+                                    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
                                     for _,corner in ipairs(corners) do
                                         local p=camera:WorldToViewportPoint(corner)
                                         if p.Z<=0.05 then valid=false; break end
-                                        points[#points+1]=Vector2.new(p.X,p.Y)
+                                        objectPoints[#objectPoints+1]=Vector2.new(p.X,p.Y)
+                                        minX,minY=math.min(minX,p.X),math.min(minY,p.Y)
+                                        maxX,maxY=math.max(maxX,p.X),math.max(maxY,p.Y)
                                     end
-                                    if valid then
-                                        local poly=hull(points)
-                                        if #poly>=3 then polys[#polys+1]=poly end
+                                    -- Ignore volumes wholly outside the screen (margin for line width).
+                                    if valid and maxX>=-3 and maxY>=-3 and minX<=viewport.X+3 and minY<=viewport.Y+3 then
+                                        local poly=hull(objectPoints)
+                                        if #poly>=3 then objectPolys[#objectPolys+1]=poly end
                                     end
                                 end
-                                -- PCs e cápsulas desenham a silhueta projetada em um único contorno.
-                                drawPolys(polys,color,alpha,true)
+                                drawPolys(objectPolys,color,alpha,true)
                             end
                         end
                     end
                 end
             end
-        else
-            lastPC, lastTube = nil, nil
         end
         for i=used+1,#pool do
             local frame=pool[i]
@@ -4886,6 +4945,7 @@ do
     local monitor
     monitor=RunService.Heartbeat:Connect(function()
         if not screenGui.Parent then monitor:Disconnect(); stop(); return end
+        requestScan()
         if playerEnabled or FeatureState.PCESP or FeatureState.TubeESP then ensureRenderer() elseif connection then stop() end
     end)
     screenGui.Destroying:Connect(function() monitor:Disconnect() end)
@@ -5122,14 +5182,15 @@ do
             end
         end,
     }
+    local lastBorderColor
     local rgbConnection=RunService.RenderStepped:Connect(function()
         if not screenGui.Parent then return end
         local color=UiRgbEnabled and Color3.fromHSV((os.clock()*.16)%1,1,1) or Theme.border
-        Window:SetBorderColor(color)
+        if lastBorderColor~=color then Window:SetBorderColor(color); lastBorderColor=color end
         for i=#rgbInnerLines,1,-1 do
             local item=rgbInnerLines[i]
             if not item.object.Parent then table.remove(rgbInnerLines,i)
-            else item.object[item.property]=color end
+            elseif item.object[item.property]~=color then item.object[item.property]=color end
         end
     end)
     local closing = false

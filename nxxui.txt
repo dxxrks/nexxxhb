@@ -5272,8 +5272,8 @@ do
     end
 end
 
--- Bridge: all original page definitions become native controls, with the original profile keys.
-do
+-- Bridge: separate function scope avoids Luau active-local limits.
+local function buildNeverloseBridge()
     local Window = Library:CreateWindow({Title="WessHub", User=player.Name, Till="Lifetime", Blur=0,
         OnSave=function() saveConfig(State.Values["14:Nome do perfil"] or "Default") end})
     State.Window = Window
@@ -5656,6 +5656,7 @@ do
     end)
     State.SelectPage(10)
 end
+buildNeverloseBridge()
 
 -- Preserve original startup defaults and synchronize the actual controls.
 State.Values["15:Blackfog"]=true

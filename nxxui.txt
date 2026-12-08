@@ -110,26 +110,308 @@ local sideMask = make("Frame", {
 }, sidebar)
 
 local brand = make("TextLabel", {
-    Position = UDim2.new(0, 20, 0, 18),
+    Position = UDim2.new(0, 14, 0, 39),
     Size = UDim2.new(1, -38, 0, 34),
     BackgroundTransparency = 1,
-    Text = "NOVA",
+    Text = "WessH Hub",
     Font = Enum.Font.GothamBold,
-    TextSize = 19,
+    TextSize = 15,
     TextColor3 = COLORS.text,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, sidebar)
 
-local brandSub = make("TextLabel", {
-    Position = UDim2.new(0, 21, 0, 48),
-    Size = UDim2.new(1, -38, 0, 17),
-    BackgroundTransparency = 1,
-    Text = "CONTROL CENTER",
-    Font = Enum.Font.GothamMedium,
-    TextSize = 8,
-    TextColor3 = COLORS.muted,
-    TextXAlignment = Enum.TextXAlignment.Left,
+local brandLogo = make("Frame", {
+    Name = "GoldWLogo", Position = UDim2.fromOffset(14, 9),
+    Size = UDim2.fromOffset(32, 22), BackgroundTransparency = 1,
+    Active = false,
 }, sidebar)
+local logoRuns = {
+{1,0,1,224,192,96,102},
+{2,0,1,224,192,96,153},
+{3,0,1,224,192,96,102},
+{4,0,3,224,192,96,204},
+{7,0,1,224,192,96,153},
+{8,0,1,224,192,96,102},
+{29,0,1,192,160,64,102},
+{30,0,1,192,160,64,153},
+{31,0,1,192,160,64,102},
+{32,0,2,192,160,64,153},
+{34,0,1,192,160,64,102},
+{35,0,2,192,160,64,153},
+{37,0,1,192,160,64,51},
+{4,1,1,224,192,96,153},
+{5,1,2,224,192,96,255},
+{7,1,1,224,192,96,51},
+{15,1,1,192,160,96,102},
+{16,1,1,224,160,96,102},
+{17,1,1,224,160,96,153},
+{18,1,2,192,160,96,153},
+{20,1,1,192,160,96,102},
+{21,1,1,224,192,96,102},
+{22,1,1,192,160,64,51},
+{32,1,1,192,160,64,51},
+{33,1,1,192,160,64,102},
+{4,2,1,224,192,96,51},
+{5,2,2,224,192,96,255},
+{7,2,1,224,192,96,153},
+{17,2,1,192,160,96,51},
+{18,2,2,224,192,96,255},
+{20,2,1,192,160,96,153},
+{32,2,1,192,160,64,102},
+{33,2,1,192,160,64,51},
+{5,3,1,224,192,96,204},
+{6,3,1,224,192,96,255},
+{7,3,1,224,192,96,204},
+{18,3,1,192,160,96,204},
+{19,3,1,224,192,96,255},
+{20,3,1,192,160,96,153},
+{32,3,1,192,160,64,102},
+{5,4,1,224,192,96,102},
+{6,4,2,224,192,96,255},
+{8,4,1,224,160,96,51},
+{17,4,1,192,160,64,51},
+{18,4,1,192,160,96,255},
+{19,4,1,224,160,96,255},
+{20,4,1,192,160,64,204},
+{31,4,2,192,160,64,102},
+{6,5,2,224,192,96,255},
+{8,5,1,224,192,96,153},
+{17,5,1,192,160,96,51},
+{18,5,1,192,160,96,153},
+{19,5,2,192,160,96,255},
+{21,5,1,192,160,64,51},
+{31,5,1,192,160,64,102},
+{6,6,1,224,192,96,153},
+{7,6,1,224,192,96,255},
+{8,6,1,192,160,96,204},
+{17,6,1,192,160,96,102},
+{18,6,1,192,160,96,51},
+{19,6,1,192,160,64,255},
+{20,6,1,224,192,96,255},
+{21,6,1,192,160,64,102},
+{30,6,1,192,160,64,51},
+{31,6,1,192,160,64,102},
+{33,6,1,192,160,64,51},
+{34,6,1,224,160,64,51},
+{35,6,1,192,160,64,51},
+{6,7,1,192,160,96,51},
+{7,7,2,224,192,96,255},
+{9,7,1,192,160,96,51},
+{17,7,1,192,160,96,102},
+{19,7,1,192,160,64,204},
+{20,7,1,224,192,96,255},
+{21,7,1,192,160,64,153},
+{30,7,1,192,160,64,102},
+{31,7,5,192,160,64,51},
+{36,7,1,192,160,64,102},
+{37,7,1,192,160,64,51},
+{7,8,1,192,160,96,204},
+{8,8,1,224,192,96,255},
+{9,8,1,192,160,96,153},
+{16,8,1,192,160,96,51},
+{17,8,1,192,160,64,102},
+{19,8,1,192,160,64,153},
+{20,8,1,224,192,96,255},
+{21,8,1,192,160,64,204},
+{30,8,1,192,160,64,102},
+{31,8,2,192,160,64,51},
+{37,8,1,192,160,64,102},
+{38,8,1,192,160,64,51},
+{7,9,1,192,160,96,102},
+{8,9,1,224,192,96,255},
+{9,9,1,192,160,96,255},
+{16,9,1,192,160,64,51},
+{17,9,1,192,160,96,102},
+{19,9,1,192,160,64,51},
+{20,9,1,224,160,64,255},
+{21,9,1,192,160,64,255},
+{22,9,1,192,160,64,51},
+{29,9,1,192,160,64,102},
+{30,9,1,192,160,64,51},
+{37,9,1,192,160,64,51},
+{38,9,1,192,160,64,102},
+{7,10,1,192,160,96,51},
+{8,10,1,192,160,96,255},
+{9,10,1,224,192,96,255},
+{10,10,1,192,160,96,102},
+{16,10,1,192,160,64,102},
+{17,10,1,192,160,64,51},
+{20,10,1,192,160,64,255},
+{21,10,1,224,192,64,255},
+{22,10,1,192,160,64,102},
+{29,10,1,192,160,64,102},
+{38,10,1,192,160,64,102},
+{8,11,1,192,160,96,153},
+{9,11,1,224,192,96,255},
+{10,11,1,192,160,96,153},
+{16,11,1,192,160,64,102},
+{20,11,1,192,160,64,153},
+{21,11,1,224,192,64,255},
+{22,11,1,192,160,64,153},
+{28,11,1,192,160,64,51},
+{29,11,1,192,160,64,102},
+{38,11,1,192,160,64,102},
+{39,11,1,192,160,64,51},
+{8,12,1,192,160,96,51},
+{9,12,1,224,192,96,255},
+{10,12,1,192,160,96,255},
+{16,12,1,192,160,64,102},
+{20,12,1,192,160,64,102},
+{21,12,1,224,192,64,255},
+{22,12,1,192,160,64,204},
+{28,12,1,192,160,64,102},
+{29,12,1,192,160,64,51},
+{38,12,1,192,160,64,51},
+{39,12,1,192,160,64,102},
+{5,13,1,192,192,96,51},
+{6,13,1,192,160,96,51},
+{7,13,1,224,160,96,51},
+{8,13,1,192,160,96,51},
+{9,13,1,192,160,96,255},
+{10,13,1,224,192,96,255},
+{11,13,1,192,160,96,153},
+{12,13,1,192,160,96,51},
+{13,13,1,224,160,64,51},
+{14,13,1,192,160,64,51},
+{15,13,1,224,160,64,102},
+{16,13,1,192,160,64,102},
+{20,13,1,192,160,64,51},
+{21,13,2,192,160,64,255},
+{23,13,1,192,160,64,51},
+{28,13,1,192,160,64,102},
+{38,13,1,192,160,64,102},
+{39,13,1,192,160,64,51},
+{3,14,1,192,192,96,51},
+{4,14,1,192,160,96,51},
+{5,14,2,224,160,96,51},
+{9,14,1,192,160,96,153},
+{10,14,1,224,192,96,255},
+{11,14,1,192,160,64,204},
+{14,14,1,224,160,64,51},
+{15,14,4,192,160,64,102},
+{19,14,1,192,160,64,51},
+{21,14,1,192,160,64,204},
+{22,14,1,224,160,64,255},
+{23,14,1,192,160,64,51},
+{27,14,1,192,160,64,51},
+{28,14,1,192,160,64,102},
+{38,14,1,192,160,64,102},
+{39,14,1,192,128,64,51},
+{2,15,1,192,160,96,51},
+{3,15,1,192,192,96,51},
+{9,15,1,192,160,96,51},
+{10,15,1,224,160,96,255},
+{11,15,1,192,160,64,255},
+{12,15,1,192,160,64,51},
+{15,15,1,192,160,64,102},
+{18,15,2,192,160,64,51},
+{20,15,1,192,160,64,102},
+{21,15,1,192,160,64,204},
+{22,15,1,224,160,64,255},
+{23,15,1,192,160,64,153},
+{27,15,1,192,160,64,102},
+{37,15,1,192,160,64,51},
+{38,15,1,192,160,64,102},
+{1,16,1,192,160,96,51},
+{5,16,1,192,160,64,51},
+{6,16,1,192,160,96,51},
+{7,16,1,224,160,96,51},
+{8,16,1,224,160,64,51},
+{9,16,1,192,160,96,51},
+{10,16,1,192,160,64,204},
+{11,16,1,224,192,96,255},
+{12,16,1,192,160,64,153},
+{13,16,2,192,160,64,51},
+{15,16,1,192,160,64,153},
+{16,16,2,192,160,64,51},
+{21,16,1,192,160,64,102},
+{22,16,1,224,160,64,255},
+{23,16,1,192,160,64,204},
+{24,16,1,192,160,64,102},
+{25,16,2,192,160,64,51},
+{27,16,1,192,160,64,102},
+{36,16,1,192,160,64,51},
+{37,16,1,192,160,64,102},
+{38,16,1,192,160,64,51},
+{0,17,1,192,160,96,51},
+{3,17,2,192,160,96,51},
+{10,17,1,192,160,64,102},
+{11,17,1,224,192,96,255},
+{12,17,1,192,160,64,204},
+{14,17,1,192,160,64,51},
+{15,17,1,192,160,64,102},
+{17,17,5,192,160,64,51},
+{22,17,2,192,160,64,255},
+{24,17,2,192,160,64,51},
+{26,17,1,192,160,64,153},
+{27,17,1,192,160,64,102},
+{28,17,1,192,160,64,51},
+{35,17,1,192,160,64,51},
+{36,17,1,192,160,64,102},
+{37,17,2,192,160,64,51},
+{2,18,1,192,192,64,51},
+{11,18,2,192,160,64,255},
+{13,18,2,192,160,64,51},
+{15,18,1,192,160,64,102},
+{20,18,2,192,160,64,51},
+{22,18,1,192,160,64,204},
+{23,18,1,192,160,64,255},
+{24,18,1,192,160,64,51},
+{26,18,1,192,160,64,102},
+{27,18,1,192,160,64,51},
+{28,18,3,192,160,64,102},
+{31,18,2,192,160,64,51},
+{33,18,3,192,160,64,102},
+{36,18,2,192,160,64,51},
+{11,19,1,192,160,64,153},
+{12,19,1,224,192,96,255},
+{13,19,1,192,160,64,102},
+{14,19,2,192,160,64,51},
+{22,19,1,192,160,64,153},
+{23,19,1,224,160,64,255},
+{24,19,1,192,160,64,153},
+{25,19,2,192,160,64,102},
+{30,19,7,192,160,64,51},
+{11,20,1,192,160,64,51},
+{12,20,1,224,192,64,255},
+{13,20,1,192,160,64,204},
+{14,20,1,192,160,64,102},
+{22,20,1,192,160,64,51},
+{23,20,1,224,160,64,255},
+{24,20,1,192,160,64,153},
+{25,20,1,192,160,64,102},
+{26,20,5,192,160,64,51},
+{32,20,1,192,160,64,51},
+{33,20,1,192,128,64,51},
+{34,20,2,192,160,64,51},
+{12,21,1,192,160,64,204},
+{13,21,1,224,160,64,255},
+{14,21,1,192,160,64,153},
+{23,21,2,192,160,64,255},
+{25,21,1,192,160,64,102},
+{30,21,3,192,160,64,51},
+{12,22,1,192,160,64,102},
+{13,22,1,224,192,96,255},
+{14,22,1,192,160,64,153},
+{23,22,1,192,160,64,204},
+{24,22,1,224,160,64,255},
+{25,22,1,192,160,64,51},
+{12,23,1,192,160,64,51},
+{13,23,1,192,160,64,153},
+{14,23,1,192,160,64,51},
+{23,23,1,192,160,64,102},
+{24,23,1,192,160,64,153},
+{25,23,1,192,160,64,51}
+}
+for _, p in ipairs(logoRuns) do
+    make("Frame", {
+        Position = UDim2.fromScale(p[1]/40, p[2]/24),
+        Size = UDim2.fromScale(p[3]/40, 1/24),
+        BackgroundColor3 = Color3.fromRGB(p[4],p[5],p[6]),
+        BackgroundTransparency = 1-p[7]/255,
+        BorderSizePixel = 0, Active = false,
+    }, brandLogo)
+end
 
 local nav = make("ScrollingFrame", {
     Name = "CategoryNavigation",
@@ -333,6 +615,231 @@ local navButtons = {}
 local currentCategory = "Aimbot"
 local combatExpanded = true
 
+local function createCard(title, subtitle, order)
+    local card = make("Frame", {
+        BackgroundColor3 = COLORS.card,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+    }, scroll)
+    corner(card, 15)
+    stroke(card, COLORS.stroke, 0.45, 1)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, 12),
+        Size = UDim2.new(1, -30, 0, 21),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, 34),
+        Size = UDim2.new(1, -30, 0, 16),
+        BackgroundTransparency = 1,
+        Text = subtitle or "Customize settings and behavior",
+        Font = Enum.Font.Gotham,
+        TextSize = 9,
+        TextColor3 = COLORS.muted,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+    return card
+end
+
+local function rowLabel(parent, text, y)
+    make("TextLabel", {
+        Position = UDim2.new(0, 15, 0, y),
+        Size = UDim2.new(0.58, 0, 0, 24),
+        BackgroundTransparency = 1,
+        Text = text,
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function addToggle(parent, text, y, initial)
+    rowLabel(parent, text, y)
+    local button = make("TextButton", {
+        Position = UDim2.new(1, -57, 0, y + 3),
+        Size = UDim2.fromOffset(42, 21),
+        BackgroundColor3 = initial and COLORS.accentSoft or Color3.fromRGB(57, 57, 67),
+        Text = "",
+        AutoButtonColor = false,
+    }, parent)
+    corner(button, 20)
+    local knob = make("Frame", {
+        Position = initial and UDim2.new(1, -18, 0, 3) or UDim2.new(0, 3, 0, 3),
+        Size = UDim2.fromOffset(15, 15),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, button)
+    corner(knob, 20)
+    local enabled = initial
+    button.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        TweenService:Create(button, TweenInfo.new(0.15), {
+            BackgroundColor3 = enabled and COLORS.accentSoft or Color3.fromRGB(57, 57, 67)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.15), {
+            Position = enabled and UDim2.new(1, -18, 0, 3) or UDim2.new(0, 3, 0, 3)
+        }):Play()
+    end)
+end
+
+local function addSlider(parent, text, y, value)
+    rowLabel(parent, text, y)
+    local valueLabel = make("TextLabel", {
+        Position = UDim2.new(1, -43, 0, y),
+        Size = UDim2.fromOffset(28, 20),
+        BackgroundTransparency = 1,
+        Text = tostring(value),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, parent)
+    local track = make("TextButton", {
+        Position = UDim2.new(0, 15, 0, y + 29),
+        Size = UDim2.new(1, -30, 0, 5),
+        BackgroundColor3 = Color3.fromRGB(63, 62, 73),
+        Text = "",
+        AutoButtonColor = false,
+    }, parent)
+    corner(track, 5)
+    local fill = make("Frame", {
+        Size = UDim2.new(math.clamp(value / 100, 0, 1), 0, 1, 0),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, track)
+    corner(fill, 5)
+    local knob = make("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(math.clamp(value / 100, 0, 1), 0, 0.5, 0),
+        Size = UDim2.fromOffset(13, 13),
+        BackgroundColor3 = COLORS.white,
+        BorderSizePixel = 0,
+    }, track)
+    corner(knob, 10)
+    local function update(input)
+        local x = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        fill.Size = UDim2.new(x, 0, 1, 0)
+        knob.Position = UDim2.new(x, 0, 0.5, 0)
+        valueLabel.Text = tostring(math.floor(x * 100 + 0.5))
+    end
+    track.MouseButton1Down:Connect(update)
+    UserInputService.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            local p = UserInputService:GetMouseLocation()
+            if p.Y >= track.AbsolutePosition.Y - 8 and p.Y <= track.AbsolutePosition.Y + 13 then
+                update({Position = p})
+            end
+        end
+    end)
+end
+
+local function addDropdown(parent, text, y, choices)
+    rowLabel(parent, text, y)
+    local selected = choices[1] or "Default"
+    local button = make("TextButton", {
+        Position = UDim2.new(0.52, 0, 0, y - 1),
+        Size = UDim2.new(0.43, -12, 0, 25),
+        BackgroundColor3 = COLORS.card2,
+        Text = selected .. "   ⌄",
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        AutoButtonColor = false,
+    }, parent)
+    corner(button, 8)
+    button.MouseButton1Click:Connect(function()
+        local index = table.find(choices, selected) or 1
+        index = index % #choices + 1
+        selected = choices[index]
+        button.Text = selected .. "   ⌄"
+    end)
+end
+
+local function addKeybind(parent, text, y)
+    rowLabel(parent, text, y)
+    local key = make("TextButton", {
+        Position = UDim2.new(0.52, 0, 0, y - 1),
+        Size = UDim2.new(0.43, -12, 0, 25),
+        BackgroundColor3 = COLORS.card2,
+        Text = "Button",
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextColor3 = COLORS.text,
+        AutoButtonColor = false,
+    }, parent)
+    corner(key, 8)
+    local listening = false
+    key.MouseButton1Click:Connect(function()
+        listening = true
+        key.Text = "Press key..."
+    end)
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if listening and input.UserInputType == Enum.UserInputType.Keyboard then
+            key.Text = input.KeyCode.Name
+            listening = false
+        end
+    end)
+end
+
+local function clearCards()
+    for _, child in ipairs(scroll:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+end
+
+local function buildCategory(name)
+    clearCards()
+    pageTitle.Text = name
+    local info = categories[table.find((function()
+        local t = {}
+        for _, c in ipairs(categories) do t[#t+1] = c.name end
+        return t
+    end)(), name) or 1]
+    pageSubtitle.Text = info and info.description or "Configure your experience"
+
+    if name == "Combat" then
+        local a = createCard("Target Selection", "Choose how targets are selected", 1)
+        addDropdown(a, "Target Priority", 60, {"Closest", "Lowest Health", "Distance"})
+        addToggle(a, "Visible Targets", 96, true)
+        addToggle(a, "Skip Teammates", 130, true)
+        addToggle(a, "Prefer Nearest", 164, true)
+        addSlider(a, "Detection Radius", 198, 72)
+        local b = createCard("Combat Behavior", "Behavior and response settings", 2)
+        addToggle(b, "Adaptive Guidance", 60, true)
+        addToggle(b, "Pause on Manual Input", 94, false)
+        addToggle(b, "Keep Current Target", 128, true)
+        addDropdown(b, "Response Policy", 162, {"Balanced", "Fast", "Smooth"})
+        addSlider(b, "Transition Delay", 204, 35)
+        local c = createCard("Profile", "Profile preferences", 3)
+        addDropdown(c, "Profile Mode", 60, {"Default", "Minimal", "Custom"})
+        addSlider(c, "Profile Strength", 101, 50)
+        addToggle(c, "Remember Settings", 143, true)
+        addToggle(c, "Show Status Hints", 177, false)
+    elseif name == "Aimbot" or name == "Triggerbot" then
+        local a = createCard(name, "Placeholder controls matching the reference layout", 1)
+        addToggle(a, "Toggle 1", 60, true)
+        addSlider(a, "Slider 1", 101, 69)
+        addDropdown(a, "Dropdown 1", 151, {"Option 1", "Option 2", "Option 3"})
+        addKeybind(a, "Keybind 1", 190)
+    else
+        local a = createCard(name, "Interface prototype controls", 1)
+        addToggle(a, "Enable " .. name, 60, false)
+        addSlider(a, "Intensity", 101, 50)
+        addDropdown(a, "Mode", 151, {"Default", "Minimal", "Detailed"})
+        addKeybind(a, "Shortcut", 190)
+        local b = createCard("Appearance", "Visual preferences", 2)
+        addToggle(b, "Use Accent Glow", 60, true)
+        addSlider(b, "Opacity", 101, 85)
+        addDropdown(b, "Theme", 151, {"Purple", "Violet", "Mono"})
+    end
+end
+
 local function animateNavSelection(selectedName)
     for category, refs in pairs(navButtons) do
         local active = category == selectedName
@@ -514,12 +1021,11 @@ local function adapt()
         sidebar.Size = UDim2.new(0, 104, 1, 0)
         content.Position = UDim2.new(0, 104, 0, 0)
         content.Size = UDim2.new(1, -104, 1, 0)
-        brand.TextSize = 14
-        brand.Position = UDim2.new(0, 8, 0, 14)
+        brand.TextSize = 12
+        brand.Position = UDim2.new(0, 8, 0, 34)
         brand.Size = UDim2.new(1, -14, 0, 28)
-        brandSub.TextSize = 7
-        brandSub.Position = UDim2.new(0, 9, 0, 39)
-        brandSub.Size = UDim2.new(1, -14, 0, 14)
+        brandLogo.Position = UDim2.fromOffset(8, 8)
+        brandLogo.Size = UDim2.fromOffset(28, 19)
         nav.Position = UDim2.new(0, 6, 0, 66)
         nav.Size = UDim2.new(1, -12, 1, -125)
         nav.ScrollBarThickness = 2
@@ -545,9 +1051,11 @@ local function adapt()
         sidebar.Size = UDim2.new(0, 150, 1, 0)
         content.Position = UDim2.new(0, 150, 0, 0)
         content.Size = UDim2.new(1, -150, 1, 0)
-        brand.TextSize = 19
-        brand.Position = UDim2.new(0, 20, 0, 18)
-        brandSub.Position = UDim2.new(0, 21, 0, 48)
+        brand.TextSize = 15
+        brand.Position = UDim2.new(0, 14, 0, 39)
+        brand.Size = UDim2.new(1, -22, 0, 28)
+        brandLogo.Position = UDim2.fromOffset(14, 9)
+        brandLogo.Size = UDim2.fromOffset(32, 22)
         nav.Position = UDim2.new(0, 9, 0, 86)
         nav.Size = UDim2.new(1, -18, 1, -151)
         for _, refs in pairs(navButtons) do

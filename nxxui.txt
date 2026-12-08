@@ -1828,8 +1828,11 @@ local function getDoorLeafParts(doorModel)
     return {}
 end
 
-local function findMapObjects(kind)
-    local map = getCurrentMap()
+-- Cache vinculado a uma partida, independente dos estados dos toggles.
+State.ObjectRound = {Map=nil, Revision=0, ReadyAt=math.huge, ExitObjects=nil}
+
+local function findMapObjects(kind, mapOverride)
+    local map = mapOverride or getCurrentMap()
     if not map then return {} end
     local patterns = {
         -- PC ESP usa somente o modelo funcional ComputerTable. Os nomes
@@ -1883,6 +1886,11 @@ end
 local function refreshMapESP(kind, enabled)
     if kind == "PC" or kind == "Tube" then clearMapHighlights(kind); return end
     if not enabled then clearMapHighlights(kind) return end
+    local round = State.ObjectRound
+    if kind == "Exit" and (not round.Map or os.clock() < round.ReadyAt) then
+        clearMapHighlights(kind)
+        return
+    end
 
     local colors = {
         PC = espColor("PCFill"), Tube = espColor("TubeFill"),
@@ -1900,9 +1908,23 @@ local function refreshMapESP(kind, enabled)
         PC = ESPConfig.PCOutlineTransparency, Tube = ESPConfig.TubeOutlineTransparency,
         Door = ESPConfig.DoorOutlineTransparency, Exit = ESPConfig.ExitOutlineTransparency,
     }
-    local currentObjects = findMapObjects(kind)
+    local currentObjects
+    if kind == "Exit" then
+        -- Apenas a primeira ativacao da partida procura as saidas no mapa.
+        -- Alterar estilo ou desligar/ligar usa a mesma lista.
+        if round.ExitObjects == nil then
+            round.ExitObjects = findMapObjects(kind, round.Map)
+        end
+        currentObjects = round.ExitObjects
+    else
+        currentObjects = findMapObjects(kind)
+    end
     local present = {}
-    for _, object in ipairs(currentObjects) do present[object] = true end
+    for _, object in ipairs(currentObjects) do
+        if object.Parent and (kind ~= "Exit" or object:IsDescendantOf(round.Map)) then
+            present[object] = true
+        end
+    end
 
     -- Remove objetos que saíram do mapa ou deixaram de corresponder ao tipo.
     for object, visual in pairs(MapHighlights) do
@@ -1914,7 +1936,7 @@ local function refreshMapESP(kind, enabled)
         end
     end
 
-    for _, object in ipairs(currentObjects) do
+    for object in pairs(present) do
         if kind == "Door" then
             local visual = MapHighlights[object]
             if not visual or not visual.Parent then
@@ -3507,19 +3529,57 @@ end)
 -- ESP | Sincronização contínua de jogadores e objetos entre partidas.
 -- Escopo isolado para não aumentar o número de variáveis locais do chunk.
 task.spawn(function()
-    local lastMap
-    local kinds = {PC = "PCESP", Tube = "TubeESP", Door = "DoorESP", Exit = "ExitESP"}
+    local round = State.ObjectRound
+    local lastMap, lastExitRevision, lastExitFlag
+    local activeValue, mapValue, activeConnection, mapConnection
+    local function syncRound()
+        local active = ReplicatedStorage:FindFirstChild("IsGameActive")
+        local map = getCurrentMap()
+        local roundMap = active and active:IsA("BoolValue") and active.Value and map and map.Parent and map or nil
+        if round.Map ~= roundMap then
+            round.Map = roundMap
+            round.Revision = round.Revision + 1
+            round.ReadyAt = roundMap and (os.clock() + 0.35) or math.huge
+            round.ExitObjects = nil
+            clearMapHighlights("Exit")
+        end
+    end
+    local function disconnect()
+        if activeConnection then activeConnection:Disconnect(); activeConnection=nil end
+        if mapConnection then mapConnection:Disconnect(); mapConnection=nil end
+    end
+    screenGui.Destroying:Connect(function()
+        disconnect()
+        round.Map=nil; round.Revision = round.Revision + 1; round.ExitObjects=nil
+        clearMapHighlights("Exit")
+    end)
     while screenGui.Parent do
+        -- Reata os sinais caso os ValueObjects sejam recriados entre partidas.
+        local active = ReplicatedStorage:FindFirstChild("IsGameActive")
+        local current = ReplicatedStorage:FindFirstChild("CurrentMap")
+        if activeValue ~= active or mapValue ~= current then
+            disconnect()
+            activeValue, mapValue = active, current
+            if active and active:IsA("BoolValue") then activeConnection=active:GetPropertyChangedSignal("Value"):Connect(syncRound) end
+            if current and current:IsA("ObjectValue") then mapConnection=current:GetPropertyChangedSignal("Value"):Connect(syncRound) end
+        end
+        syncRound()
         local map = getCurrentMap()
         if map ~= lastMap then
-            clearMapHighlights()
+            clearMapHighlights("Door")
             lastMap = map
         end
-        for kind, flag in pairs(kinds) do
-            if FeatureState[flag] then refreshMapESP(kind, true) end
+        -- Portas continuam dinamicas; PCs, capsulas e saidas nao sao revarridos.
+        if FeatureState.DoorESP then refreshMapESP("Door", true) end
+        if not round.Map or os.clock() >= round.ReadyAt then
+            if lastExitRevision ~= round.Revision or lastExitFlag ~= FeatureState.ExitESP then
+                lastExitRevision, lastExitFlag = round.Revision, FeatureState.ExitESP
+                refreshMapESP("Exit", FeatureState.ExitESP)
+            end
         end
         task.wait(0.35)
     end
+    disconnect()
 end)
 
 -- ESP | Efeito luminoso experimental apenas nos outlines dos jogadores.
@@ -4515,7 +4575,7 @@ addPage(13, {
 addPage(10, {
     {type="page", title="ESP Customization", targetPage=11},
     {type="separator"},
-    {type="invoke", title="Refresh Map ESP", description="Atualiza os destaques dos objetos do mapa.", callback=function() refreshMapESP("PC",FeatureState.PCESP); refreshMapESP("Tube",FeatureState.TubeESP); refreshMapESP("Door",FeatureState.DoorESP); refreshMapESP("Exit",FeatureState.ExitESP) end},
+    {type="invoke", title="Refresh Map ESP", description="Reconstrói manualmente o cache dos objetos da partida.", callback=function() State.ObjectRound.Revision = State.ObjectRound.Revision + 1; State.ObjectRound.ExitObjects=nil; refreshMapESP("PC",FeatureState.PCESP); refreshMapESP("Tube",FeatureState.TubeESP); refreshMapESP("Door",FeatureState.DoorESP); refreshMapESP("Exit",FeatureState.ExitESP) end},
     {type="separator"},
     {type="label", title="ESP PLAYERS"},
     {type="separator"},
@@ -4572,10 +4632,10 @@ addPage(11, {
     {type="slider", title="Capsule Outline Transparency", defaultValue=65,minValue=0,maxValue=100,callback=function(v) ESPConfig.TubeOutlineTransparency=v/100; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="Tube" then h.OutlineTransparency=v/100 end end end},
     {type="separator"},
     {type="label", title="EXIT ESP COLORS"},
-    {type="colorpicker", title="Exit Fill", defaultColor=ESPConfig.ExitFill, getColor=function() return ESPConfig.ExitFill end, callback=function(c) ESPConfig.ExitFill=c end},
-    {type="slider", title="Exit Fill Transparency", defaultValue=55, minValue=0,maxValue=100,callback=function(v) ESPConfig.ExitFillTransparency=v/100 end},
-    {type="colorpicker", title="Exit Outline", defaultColor=ESPConfig.ExitOutline, getColor=function() return ESPConfig.ExitOutline end, callback=function(c) ESPConfig.ExitOutline=c end},
-    {type="slider", title="Exit Outline Transparency", defaultValue=0, minValue=0,maxValue=100,callback=function(v) ESPConfig.ExitOutlineTransparency=v/100 end},
+    {type="colorpicker", title="Exit Fill", defaultColor=ESPConfig.ExitFill, getColor=function() return ESPConfig.ExitFill end, callback=function(c) ESPConfig.ExitFill=c; refreshMapESP("Exit",FeatureState.ExitESP) end},
+    {type="slider", title="Exit Fill Transparency", defaultValue=55, minValue=0,maxValue=100,callback=function(v) ESPConfig.ExitFillTransparency=v/100; refreshMapESP("Exit",FeatureState.ExitESP) end},
+    {type="colorpicker", title="Exit Outline", defaultColor=ESPConfig.ExitOutline, getColor=function() return ESPConfig.ExitOutline end, callback=function(c) ESPConfig.ExitOutline=c; refreshMapESP("Exit",FeatureState.ExitESP) end},
+    {type="slider", title="Exit Outline Transparency", defaultValue=0, minValue=0,maxValue=100,callback=function(v) ESPConfig.ExitOutlineTransparency=v/100; refreshMapESP("Exit",FeatureState.ExitESP) end},
 })
 
 -- Atualiza o HUD a cada segundo quando estiver visível.
@@ -4714,10 +4774,9 @@ do
     end
     local playerEnabled = false
     local objectCache = {PC={}, Tube={}}
-    local lastScan = -math.huge
-    local lastMap, lastPC, lastTube
+    local cacheRevision = -1
     local cacheMap, scanBusy
-    local scanGeneration = 0
+    local loaded = {PC=false, Tube=false}
     local kinds = {"PC","Tube"}
     local function collectObjects(map, pc, tube, alive)
         local found = {PC={},Tube={}}
@@ -4816,42 +4875,49 @@ do
         return result
     end
     local function requestScan()
-        local map=getCurrentMap()
-        local pc,tube=FeatureState.PCESP,FeatureState.TubeESP
-        if map~=lastMap or pc~=lastPC or tube~=lastTube then
-            scanGeneration=scanGeneration+1
-            lastMap,lastPC,lastTube=map,pc,tube
-            lastScan=-math.huge
-            if cacheMap~=map then objectCache={PC={},Tube={}}; cacheMap=map end
-            if not pc then objectCache.PC={} end
-            if not tube then objectCache.Tube={} end
+        local round=State.ObjectRound
+        local map,revision=round.Map,round.Revision
+        if cacheRevision~=revision then
+            cacheRevision,cacheMap=revision,map
+            objectCache={PC={},Tube={}}
+            loaded={PC=false,Tube=false}
         end
-        if not (pc or tube) or scanBusy or os.clock()-lastScan<1 then return end
-        lastScan=os.clock()
+        if not map or os.clock()<round.ReadyAt or scanBusy then return end
+        -- Cada tipo e preparado no maximo uma vez por partida, sob demanda.
+        -- Desativar o toggle nao descarta a geometria; reativar nao refaz a busca.
+        local pc=FeatureState.PCESP and not loaded.PC
+        local tube=FeatureState.TubeESP and not loaded.Tube
+        if not (pc or tube) then return end
         scanBusy=true
-        local generation=scanGeneration
         local function alive()
-            return screenGui.Parent~=nil and generation==scanGeneration and getCurrentMap()==map
-                and FeatureState.PCESP==pc and FeatureState.TubeESP==tube
+            return screenGui.Parent~=nil and round.Revision==revision and round.Map==map
         end
         task.defer(function()
             local ok,err=pcall(function()
                 if not alive() then return end
                 local found=collectObjects(map,pc,tube,alive)
                 if not found then return end
-                local result={PC={},Tube={}}
                 for _,kind in ipairs(kinds) do
                     if not alive() then return end
                     if (kind=="PC" and pc) or (kind=="Tube" and tube) then
                         local entries=cacheObjects(kind,found[kind],alive)
                         if not entries then return end
-                        result[kind]=entries
+                        if alive() then
+                            objectCache[kind]=entries
+                            loaded[kind]=true
+                        end
                     end
                 end
-                if alive() then objectCache,cacheMap=result,map end
             end)
             scanBusy=false
-            if not ok then warn("[WessH object cache] "..tostring(err)) end
+            if not ok then
+                -- Nao insistir em uma busca defeituosa a cada frame.
+                if alive() then
+                    if pc then loaded.PC=true end
+                    if tube then loaded.Tube=true end
+                end
+                warn("[WessH object cache] "..tostring(err))
+            end
         end)
     end
     local objectPoints={}
@@ -4880,7 +4946,8 @@ do
             end
         end
         if camera and (FeatureState.PCESP or FeatureState.TubeESP) then
-            local map = getCurrentMap()
+            local round=State.ObjectRound
+            local map = round.Map
             local viewport=camera.ViewportSize
             for _,kind in ipairs(kinds) do
                 if FeatureState[kind.."ESP"] then
@@ -4888,7 +4955,7 @@ do
                     local alpha=ESPConfig[kind.."OutlineTransparency"]
                     if alpha<1 then
                         for _,entry in ipairs(objectCache[kind]) do
-                            if map and cacheMap==map and entry.object.Parent and entry.object:IsDescendantOf(map) then
+                            if map and cacheMap==map and cacheRevision==round.Revision and entry.object.Parent and entry.object:IsDescendantOf(map) then
                                 table.clear(objectPolys)
                                 for _,corners in ipairs(entry.volumes) do
                                     table.clear(objectPoints)
@@ -4946,7 +5013,7 @@ do
     monitor=RunService.Heartbeat:Connect(function()
         if not screenGui.Parent then monitor:Disconnect(); stop(); return end
         requestScan()
-        if playerEnabled or FeatureState.PCESP or FeatureState.TubeESP then ensureRenderer() elseif connection then stop() end
+        if playerEnabled or (State.ObjectRound.Map and (FeatureState.PCESP or FeatureState.TubeESP)) then ensureRenderer() elseif connection then stop() end
     end)
     screenGui.Destroying:Connect(function() monitor:Disconnect() end)
     end

@@ -1,6 +1,6 @@
--- WessHub | Access key gate. The main hub is not initialized before authorization.
--- The key is held in memory, never written to disk. No identity is transmitted until
--- a valid key has been checked and the user has selected the informed access button.
+-- WessHub | Access key gate with remembered access per Roblox account/device.
+-- Access is issued to testers who have agreed to session registration before distribution.
+-- Subsequent starts validate the locally remembered key before initializing the hub.
 local function wesshubAccessGate()
     local players = game:GetService("Players")
     local http = game:GetService("HttpService")
@@ -12,6 +12,41 @@ local function wesshubAccessGate()
     local requestFn = request or http_request or (syn and syn.request)
     local endpoint = "https://owztrevsyrlruvafbwto.supabase.co/functions/v1/wesshub-access"
     local apiKey = "sb_publishable_rcDcGuBEfp1OJlhfr6zWUg_DC6fWcW1"
+
+    -- Local executor storage is not a secure vault. Never save admin credentials.
+    local cachePath = "WessHubAccess_" .. tostring(player.UserId) .. ".json"
+    local function normalizeKey(value)
+        if type(value) ~= "string" then return nil end
+        local key = value:match("^%s*(.-)%s*$")
+        if #key ~= 67 or not key:match("^WH%-%x+$") then return nil end
+        return "WH-" .. key:sub(4):lower()
+    end
+    local function readSavedKey()
+        if type(readfile) ~= "function" then return nil end
+        local ok, value = pcall(function()
+            if type(isfile) == "function" and not isfile(cachePath) then return nil end
+            local cached = http:JSONDecode(readfile(cachePath))
+            if type(cached) == "table" and cached.version == 1 and cached.userId == player.UserId and cached.informed == true then
+                return normalizeKey(cached.key)
+            end
+        end)
+        if ok then return value end
+        return nil
+    end
+    local function saveKey(key)
+        if type(writefile) ~= "function" then return false end
+        local ok = pcall(function()
+            writefile(cachePath, http:JSONEncode({version=1,userId=player.UserId,key=key,informed=true}))
+        end)
+        return ok
+    end
+    local function forgetKey()
+        if type(delfile) == "function" then
+            local ok = pcall(delfile, cachePath)
+            if ok then return end
+        end
+        if type(writefile) == "function" then pcall(writefile, cachePath, "{}") end
+    end
     local function send(payload)
         if type(requestFn) ~= "function" then return nil, "HTTP indisponivel neste executor." end
         local ok, result = pcall(function()
@@ -19,12 +54,65 @@ local function wesshubAccessGate()
         end)
         if not ok or type(result) ~= "table" then return nil, "Sem conexao. Tente novamente." end
         local status = tonumber(result.StatusCode or result.Status)
-        if status and status >= 500 then return nil, "Servidor indisponivel. Tente novamente." end
+        -- Transport/gateway errors are not proof that the access key was revoked.
+        if status and (status < 200 or status >= 300) then
+            return nil, "Falha na conexao (HTTP " .. tostring(status) .. "). Tente novamente."
+        end
         local decoded, data = pcall(function() return http:JSONDecode(result.Body or result.body or "") end)
         if not decoded or type(data) ~= "table" then return nil, "Resposta invalida do servidor." end
-        if data.ok ~= true then return false, data.retry and "Aguarde alguns segundos e tente novamente." or "Chave invalida, revogada ou sessao expirada." end
+        if data.ok == false then
+            if data.retry then return nil, "Aguarde alguns segundos e tente novamente." end
+            return false, "Chave invalida, revogada ou sessao expirada."
+        end
+        if data.ok ~= true then return nil, "Resposta invalida do servidor." end
         return data
     end
+
+    local function openSession(key)
+        local valid, why = send({action="validate",key=key})
+        if not valid then return nil, why, valid == false end
+        local opened, err = send({action="start",key=key,nickname=player.Name,userid=player.UserId,consent=true})
+        if opened and type(opened.session)=="string" then return opened.session end
+        -- A failed start alone does not prove the saved key was revoked.
+        return nil, err or "Nao foi possivel iniciar a sessao.", false
+    end
+    local function makeRuntime(approvedKey, approvedSession)
+        return function(hubGui)
+            local old=parent:FindFirstChild("WessHubAccessRuntime")
+            if old then old:Destroy() end
+            local marker=Instance.new("Folder"); marker.Name="WessHubAccessRuntime"; marker.Parent=parent
+            task.spawn(function()
+                while marker.Parent and hubGui and hubGui.Parent do
+                    task.wait(60)
+                    if not marker.Parent or not hubGui.Parent then break end
+                    local data,err=send({action="heartbeat",key=approvedKey,session=approvedSession})
+                    if data==false then
+                        warn("[WessHub Access] "..tostring(err))
+                        if hubGui.Parent then hubGui:Destroy() end
+                        break
+                    end
+                end
+                send({action="end",key=approvedKey,session=approvedSession})
+                approvedKey=nil; approvedSession=nil
+                if marker.Parent then marker:Destroy() end
+            end)
+        end
+    end
+
+    -- A saved key skips the UI only after a successful server validation and start.
+    local savedKey = readSavedKey()
+    local initialStatus = ""
+    if savedKey then
+        local session, why, rejected = openSession(savedKey)
+        if session then return makeRuntime(savedKey, session) end
+        if rejected then
+            forgetKey(); savedKey=nil
+            initialStatus="Chave salva invalida ou revogada. Insira outra."
+        else
+            initialStatus=why or "Nao foi possivel reconectar. Tente novamente."
+        end
+    end
+
     local function create(class, props, owner)
         local obj = Instance.new(class)
         for k,v in pairs(props) do obj[k]=v end
@@ -36,24 +124,23 @@ local function wesshubAccessGate()
     local blue=Color3.fromRGB(77,125,255)
     local white=Color3.fromRGB(244,247,255)
     local gui=create("ScreenGui",{Name="WessHubAccessGate",DisplayOrder=2000,ResetOnSpawn=false,IgnoreGuiInset=true},parent)
-    local frame=create("Frame",{Name="Access",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(326,282),BackgroundColor3=bg,BorderSizePixel=0,Active=true},gui)
+    local frame=create("Frame",{Name="Access",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(326,230),BackgroundColor3=bg,BorderSizePixel=0,Active=true},gui)
     create("UICorner",{CornerRadius=UDim.new(0,10)},frame)
     create("UIStroke",{Color=blue,Transparency=.35,Thickness=1},frame)
     local camera=workspace.CurrentCamera
-    local viewport=camera and camera.ViewportSize or Vector2.new(326,282)
-    create("UIScale",{Scale=math.max(.55,math.min(1,(viewport.X-20)/326,(viewport.Y-20)/282))},frame)
+    local viewport=camera and camera.ViewportSize or Vector2.new(326,230)
+    create("UIScale",{Scale=math.max(.55,math.min(1,(viewport.X-20)/326,(viewport.Y-20)/230))},frame)
     local function label(text,y,h,size,color,bold)
         return create("TextLabel",{Text=text,Position=UDim2.fromOffset(16,y),Size=UDim2.new(1,-32,0,h),BackgroundTransparency=1,Font=bold and Enum.Font.GothamBold or Enum.Font.Gotham,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},frame)
     end
     label("WessHub  /  Access",13,29,20,white,true)
     label("@"..player.Name,49,23,16,blue,true)
     label("Chave de acesso",83,18,13,muted,false)
-    local keyInput=create("TextBox",{Position=UDim2.fromOffset(16,106),Size=UDim2.new(1,-32,0,37),BackgroundColor3=Color3.fromRGB(19,27,43),TextColor3=white,PlaceholderColor3=muted,PlaceholderText="Cole sua chave WH-...",Text="",Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false,TextTruncate=Enum.TextTruncate.AtEnd,BorderSizePixel=0},frame)
+    local keyInput=create("TextBox",{Position=UDim2.fromOffset(16,106),Size=UDim2.new(1,-32,0,37),BackgroundColor3=Color3.fromRGB(19,27,43),TextColor3=white,PlaceholderColor3=muted,PlaceholderText=savedKey and "Chave salva (ou cole outra)" or "Cole sua chave WH-...",Text="",Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false,TextTruncate=Enum.TextTruncate.AtEnd,BorderSizePixel=0},frame)
     create("UICorner",{CornerRadius=UDim.new(0,6)},keyInput)
-    label("Ao entrar, voce autoriza o registro do nick, UserId e horarios desta sessao no historico privado do administrador.",150,45,12,muted,false)
-    local enter=create("TextButton",{Position=UDim2.fromOffset(16,202),Size=UDim2.new(1,-32,0,36),Text="Autorizar e entrar",TextColor3=white,Font=Enum.Font.GothamBold,TextSize=15,BackgroundColor3=blue,BorderSizePixel=0,AutoButtonColor=true},frame)
+    local enter=create("TextButton",{Position=UDim2.fromOffset(16,150),Size=UDim2.new(1,-32,0,36),Text="Entrar",TextColor3=white,Font=Enum.Font.GothamBold,TextSize=15,BackgroundColor3=blue,BorderSizePixel=0,AutoButtonColor=true},frame)
     create("UICorner",{CornerRadius=UDim.new(0,6)},enter)
-    local status=label("Acesso exclusivo por chave.",245,25,12,muted,false)
+    local status=label(initialStatus,193,25,12,muted,false)
     local close=create("TextButton",{Position=UDim2.new(1,-36,0,10),Size=UDim2.fromOffset(26,26),Text="×",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=muted,BackgroundTransparency=1},frame)
     local finished=Instance.new("BindableEvent")
     local busy,done=false,false
@@ -67,44 +154,33 @@ local function wesshubAccessGate()
     gui.Destroying:Connect(finish)
     enter.Activated:Connect(function()
         if busy or done then return end
-        local key=keyInput.Text:match("^%s*(.-)%s*$")
+        local entered=keyInput.Text:match("^%s*(.-)%s*$")
+        local key=entered=="" and savedKey or normalizeKey(entered)
         keyInput.Text=""
-        if #key~=67 or not key:match("^WH%-%x+$") then status.Text="Insira uma chave valida."; return end
+        if not key then status.Text="Insira uma chave valida."; return end
         busy=true; enter.Text="Verificando..."; status.Text="Consultando servidor..."
-        local valid,why=send({action="validate",key=key})
-        if done then return end
-        if valid then
-            local opened,err=send({action="start",key=key,nickname=player.Name,userid=player.UserId,consent=true})
-            if done then return end
-            if opened and type(opened.session)=="string" then
-                approvedKey,approvedSession=key,opened.session
-                finish(); return
-            end
-            why=err or "Nao foi possivel iniciar a sessao."
+        local session,why,rejected=openSession(key)
+        if done then
+            if session then send({action="end",key=key,session=session}) end
+            return
+        end
+        if session then
+            approvedKey,approvedSession=key,session
+            if not saveKey(key) then warn("[WessHub Access] Armazenamento local indisponivel; sera necessario informar a chave novamente.") end
+            finish(); return
+        end
+        if rejected and key==savedKey then
+            forgetKey(); savedKey=nil
+            keyInput.PlaceholderText="Cole sua chave WH-..."
         end
         status.Text=why or "Acesso negado."
-        enter.Text="Autorizar e entrar"; busy=false
+        enter.Text="Entrar"; busy=false
     end)
     if not done then finished.Event:Wait() end
     finished:Destroy()
     gui:Destroy()
     if not approvedKey then return nil end
-    return function(hubGui)
-        local old=parent:FindFirstChild("WessHubAccessRuntime")
-        if old then old:Destroy() end
-        local marker=Instance.new("Folder"); marker.Name="WessHubAccessRuntime"; marker.Parent=parent
-        task.spawn(function()
-            while marker.Parent and hubGui and hubGui.Parent do
-                task.wait(60)
-                if not marker.Parent or not hubGui.Parent then break end
-                local data,err=send({action="heartbeat",key=approvedKey,session=approvedSession})
-                if data==false then warn("[WessHub Access] "..tostring(err)); break end
-            end
-            send({action="end",key=approvedKey,session=approvedSession})
-            approvedKey=nil; approvedSession=nil
-            if marker.Parent then marker:Destroy() end
-        end)
-    end
+    return makeRuntime(approvedKey, approvedSession)
 end
 local startWessHubAccessHeartbeat=wesshubAccessGate()
 if not startWessHubAccessHeartbeat then return end
@@ -5425,6 +5501,122 @@ do
         summary:AddButton({Name="Limpar relatorio", Callback=function()
             lists={active={},offline={}}; input:Set(""); renderReport("Nenhum relatorio importado")
         end})
+
+        -- Administrative key management. Nickname only gates the visible tab;
+        -- the server independently verifies a short-lived, scoped capability.
+        local keysTab = adminTab:AddSubtab("Chaves")
+        local authGroup = keysTab:AddGroup("Acesso administrativo", nil, "Left", 355)
+        local authStatus = authGroup:AddLabel("Desconectado")
+        authStatus.TextTruncate = Enum.TextTruncate.AtEnd
+        local codeInput = authGroup:AddTextbox({Name="Codigo WA", Placeholder="Colar codigo", Default=""})
+        local listGroup = keysTab:AddGroup("Gerenciar chaves", nil, "Right", 395)
+        local pageInfo = listGroup:AddLabel("Nenhuma chave carregada")
+        local selectedLabel = listGroup:AddLabel("Selecionada: nenhuma")
+        selectedLabel.TextTruncate = Enum.TextTruncate.AtEnd
+        local items, index, offset = {}, 1, 0
+        local code, busy, pendingId = nil, false, nil
+        local requestAdmin = request or http_request or (syn and syn.request)
+        local adminEndpoint = "https://owztrevsyrlruvafbwto.supabase.co/functions/v1/wesshub-admin-keys"
+        local publicKeys = {"sb_publishable_rcDcGuBEfp1OJlhfr6zWUg_DC6fWcW1", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93enRyZXZzeXJscnV2YWZid3RvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NjIyMzAsImV4cCI6MjExMjMzODIzMH0.44HKz_PgH1RXf8vN37cw_u8HnijMr7xP7hL3ZNygkuw"}
+        local listLines = {}
+        for i=1,4 do
+            listLines[i]=listGroup:AddLabel("-")
+            listLines[i].TextTruncate=Enum.TextTruncate.AtEnd
+        end
+        local function showKeys()
+            index=math.clamp(index,1,math.max(1,#items))
+            local selected=items[index]
+            pageInfo.Text=string.format("%d-%d | %d neste lote",#items>0 and offset+1 or 0,offset+#items,#items)
+            selectedLabel.Text=selected and ("Selecionada: "..tostring(selected.label)) or "Selecionada: nenhuma"
+            local start=math.floor((index-1)/4)*4+1
+            for i,line in ipairs(listLines) do
+                local n=start+i-1; local item=items[n]
+                if item then
+                    local revoked=type(item.revoked_at)=="string"
+                    line.Text=(n==index and "> " or "  ")..tostring(item.label)..(revoked and " [Revogada]" or " [Ativa]")
+                    line.TextColor3=n==index and Library.Theme.Accent or Library.Theme.TextDisabled
+                else line.Text="-"; line.TextColor3=Library.Theme.TextDisabled end
+            end
+        end
+        local function adminCall(action,extra)
+            if not code then return nil,"Cole o codigo WA primeiro." end
+            if type(requestAdmin)~="function" then return nil,"HTTP indisponivel." end
+            local body={action=action,code=code}
+            for k,v in pairs(extra or {}) do body[k]=v end
+            for n,key in ipairs(publicKeys) do
+                local ok,r=pcall(function() return requestAdmin({Url=adminEndpoint,Method="POST",Headers={apikey=key,["Content-Type"]="application/json"},Body=HttpService:JSONEncode(body)}) end)
+                if not ok or type(r)~="table" then return nil,"Falha de conexao." end
+                local status=tonumber(r.StatusCode or r.Status)
+                if status and status>=200 and status<300 then
+                    local parsed,data=pcall(function() return HttpService:JSONDecode(r.Body or r.body or "") end)
+                    if not parsed or type(data)~="table" then return nil,"Resposta invalida." end
+                    if data.ok~=true then return false,"Codigo expirado ou acao recusada." end
+                    return data
+                elseif not (status==401 and n<#publicKeys) then
+                    return nil,"Erro HTTP "..tostring(status or "?")
+                end
+            end
+            return nil,"API indisponivel."
+        end
+        local function fetchKeys(newOffset)
+            local data,err=adminCall("list",{offset=newOffset})
+            if not data then authStatus.Text=err or "Falha ao listar."; return false end
+            if type(data.keys)~="table" then authStatus.Text="Lista invalida."; return false end
+            local clean={}
+            for _,entry in ipairs(data.keys) do
+                if type(entry)=="table" and type(entry.id)=="string" and type(entry.label)=="string" then
+                    table.insert(clean,entry)
+                end
+            end
+            if newOffset>0 and #clean==0 then authStatus.Text="Fim da lista."; return false end
+            items=clean;offset=newOffset;index=1;pendingId=nil;showKeys()
+            authStatus.Text="Conectado | codigo temporario"
+            return true
+        end
+        authGroup:AddButton({Name="Conectar",Callback=function()
+            if busy then return end
+            local v=codeInput:Get():match("^%s*(.-)%s*$");codeInput:Set("")
+            if #v~=67 or not v:match("^WA%-%x+$") then authStatus.Text="Codigo WA invalido.";return end
+            busy=true;code="WA-"..v:sub(4):lower();items={};offset=0;index=1;pendingId=nil;showKeys()
+            if not fetchKeys(0) then code=nil end
+            busy=false
+        end})
+        authGroup:AddButton({Name="Atualizar chaves",Callback=function()
+            if busy then return end;busy=true;fetchKeys(offset);busy=false
+        end})
+        authGroup:AddButton({Name="Desconectar",Callback=function()
+            if busy then return end;busy=true
+            local wasConnected=code~=nil
+            local result=wasConnected and adminCall("logout")
+            code=nil;codeInput:Set("");items={};offset=0;index=1;pendingId=nil;showKeys()
+            authStatus.Text=(wasConnected and not result) and "Localmente desconectado" or "Desconectado"
+            busy=false
+        end})
+        authGroup:AddLabel("Gere o codigo WA no HTML.")
+        authGroup:AddLabel("Validade: 15 minutos.")
+        listGroup:AddButton({Name="Selecionar anterior",Callback=function() if busy then return end;index=index-1;pendingId=nil;showKeys() end})
+        listGroup:AddButton({Name="Selecionar proxima",Callback=function() if busy then return end;index=index+1;pendingId=nil;showKeys() end})
+        authGroup:AddButton({Name="Lote anterior",Callback=function() if busy or offset==0 then return end;busy=true;fetchKeys(math.max(0,offset-50));busy=false end})
+        authGroup:AddButton({Name="Proximo lote",Callback=function() if busy or #items<50 then return end;busy=true;fetchKeys(offset+50);busy=false end})
+        local revokeButton
+        revokeButton=listGroup:AddButton({Name="Revogar chave",Callback=function()
+            if busy then return end
+            local item=items[index]
+            if not code or not item then authStatus.Text="Selecione uma chave.";return end
+            if type(item.revoked_at)=="string" then authStatus.Text="Chave ja revogada.";return end
+            if pendingId~=item.id then
+                pendingId=item.id;authStatus.Text="Clique novamente para revogar.";return
+            end
+            busy=true;pendingId=nil
+            local result,err=adminCall("revoke",{id=item.id})
+            if result then
+                item.revoked_at="revoked";showKeys()
+                authStatus.Text="Chave revogada no Supabase."
+            else authStatus.Text=err or "Falha ao revogar." end
+            busy=false
+        end})
+        Window.Gui.Destroying:Connect(function() code=nil;items={};pendingId=nil end)
+        showKeys()
     end
     State.SelectPage=function(n)
         local target=destinations[n]

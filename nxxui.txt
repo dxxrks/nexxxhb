@@ -1,3 +1,114 @@
+-- WessHub | Access key gate. The main hub is not initialized before authorization.
+-- The key is held in memory, never written to disk. No identity is transmitted until
+-- a valid key has been checked and the user has selected the informed access button.
+local function wesshubAccessGate()
+    local players = game:GetService("Players")
+    local http = game:GetService("HttpService")
+    local player = players.LocalPlayer
+    if not player then return nil end
+    local parent = player:WaitForChild("PlayerGui")
+    local prior = parent:FindFirstChild("WessHubAccessGate")
+    if prior then prior:Destroy() end
+    local requestFn = request or http_request or (syn and syn.request)
+    local endpoint = "https://owztrevsyrlruvafbwto.supabase.co/functions/v1/wesshub-access"
+    local apiKey = "sb_publishable_rcDcGuBEfp1OJlhfr6zWUg_DC6fWcW1"
+    local function send(payload)
+        if type(requestFn) ~= "function" then return nil, "HTTP indisponivel neste executor." end
+        local ok, result = pcall(function()
+            return requestFn({Url=endpoint, Method="POST", Headers={ ["Content-Type"]="application/json", apikey=apiKey }, Body=http:JSONEncode(payload)})
+        end)
+        if not ok or type(result) ~= "table" then return nil, "Sem conexao. Tente novamente." end
+        local status = tonumber(result.StatusCode or result.Status)
+        if status and status >= 500 then return nil, "Servidor indisponivel. Tente novamente." end
+        local decoded, data = pcall(function() return http:JSONDecode(result.Body or result.body or "") end)
+        if not decoded or type(data) ~= "table" then return nil, "Resposta invalida do servidor." end
+        if data.ok ~= true then return false, data.retry and "Aguarde alguns segundos e tente novamente." or "Chave invalida, revogada ou sessao expirada." end
+        return data
+    end
+    local function create(class, props, owner)
+        local obj = Instance.new(class)
+        for k,v in pairs(props) do obj[k]=v end
+        obj.Parent=owner
+        return obj
+    end
+    local bg=Color3.fromRGB(9,13,22)
+    local muted=Color3.fromRGB(158,170,194)
+    local blue=Color3.fromRGB(77,125,255)
+    local white=Color3.fromRGB(244,247,255)
+    local gui=create("ScreenGui",{Name="WessHubAccessGate",DisplayOrder=2000,ResetOnSpawn=false,IgnoreGuiInset=true},parent)
+    local frame=create("Frame",{Name="Access",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(326,282),BackgroundColor3=bg,BorderSizePixel=0,Active=true},gui)
+    create("UICorner",{CornerRadius=UDim.new(0,10)},frame)
+    create("UIStroke",{Color=blue,Transparency=.35,Thickness=1},frame)
+    local camera=workspace.CurrentCamera
+    local viewport=camera and camera.ViewportSize or Vector2.new(326,282)
+    create("UIScale",{Scale=math.max(.55,math.min(1,(viewport.X-20)/326,(viewport.Y-20)/282))},frame)
+    local function label(text,y,h,size,color,bold)
+        return create("TextLabel",{Text=text,Position=UDim2.fromOffset(16,y),Size=UDim2.new(1,-32,0,h),BackgroundTransparency=1,Font=bold and Enum.Font.GothamBold or Enum.Font.Gotham,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},frame)
+    end
+    label("WessHub  /  Access",13,29,20,white,true)
+    label("@"..player.Name,49,23,16,blue,true)
+    label("Chave de acesso",83,18,13,muted,false)
+    local keyInput=create("TextBox",{Position=UDim2.fromOffset(16,106),Size=UDim2.new(1,-32,0,37),BackgroundColor3=Color3.fromRGB(19,27,43),TextColor3=white,PlaceholderColor3=muted,PlaceholderText="Cole sua chave WH-...",Text="",Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false,TextTruncate=Enum.TextTruncate.AtEnd,BorderSizePixel=0},frame)
+    create("UICorner",{CornerRadius=UDim.new(0,6)},keyInput)
+    label("Ao entrar, voce autoriza o registro do nick, UserId e horarios desta sessao no historico privado do administrador.",150,45,12,muted,false)
+    local enter=create("TextButton",{Position=UDim2.fromOffset(16,202),Size=UDim2.new(1,-32,0,36),Text="Autorizar e entrar",TextColor3=white,Font=Enum.Font.GothamBold,TextSize=15,BackgroundColor3=blue,BorderSizePixel=0,AutoButtonColor=true},frame)
+    create("UICorner",{CornerRadius=UDim.new(0,6)},enter)
+    local status=label("Acesso exclusivo por chave.",245,25,12,muted,false)
+    local close=create("TextButton",{Position=UDim2.new(1,-36,0,10),Size=UDim2.fromOffset(26,26),Text="×",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=muted,BackgroundTransparency=1},frame)
+    local finished=Instance.new("BindableEvent")
+    local busy,done=false,false
+    local approvedKey,approvedSession
+    local function finish()
+        if done then return end
+        done=true
+        finished:Fire()
+    end
+    close.Activated:Connect(finish)
+    gui.Destroying:Connect(finish)
+    enter.Activated:Connect(function()
+        if busy or done then return end
+        local key=keyInput.Text:match("^%s*(.-)%s*$")
+        keyInput.Text=""
+        if #key~=67 or not key:match("^WH%-%x+$") then status.Text="Insira uma chave valida."; return end
+        busy=true; enter.Text="Verificando..."; status.Text="Consultando servidor..."
+        local valid,why=send({action="validate",key=key})
+        if done then return end
+        if valid then
+            local opened,err=send({action="start",key=key,nickname=player.Name,userid=player.UserId,consent=true})
+            if done then return end
+            if opened and type(opened.session)=="string" then
+                approvedKey,approvedSession=key,opened.session
+                finish(); return
+            end
+            why=err or "Nao foi possivel iniciar a sessao."
+        end
+        status.Text=why or "Acesso negado."
+        enter.Text="Autorizar e entrar"; busy=false
+    end)
+    if not done then finished.Event:Wait() end
+    finished:Destroy()
+    gui:Destroy()
+    if not approvedKey then return nil end
+    return function(hubGui)
+        local old=parent:FindFirstChild("WessHubAccessRuntime")
+        if old then old:Destroy() end
+        local marker=Instance.new("Folder"); marker.Name="WessHubAccessRuntime"; marker.Parent=parent
+        task.spawn(function()
+            while marker.Parent and hubGui and hubGui.Parent do
+                task.wait(60)
+                if not marker.Parent or not hubGui.Parent then break end
+                local data,err=send({action="heartbeat",key=approvedKey,session=approvedSession})
+                if data==false then warn("[WessHub Access] "..tostring(err)); break end
+            end
+            send({action="end",key=approvedKey,session=approvedSession})
+            approvedKey=nil; approvedSession=nil
+            if marker.Parent then marker:Destroy() end
+        end)
+    end
+end
+local startWessHubAccessHeartbeat=wesshubAccessGate()
+if not startWessHubAccessHeartbeat then return end
+
 -- WessHub | integração dos dois anexos (Luau)
 -- Biblioteca visual original: Barlas (conforme anexo 2).
 local Library = (function()
@@ -5371,3 +5482,6 @@ task.defer(function()
     State.FactoryConfig=buildConfig()
 end)
 print("[WessHub] Interface integrada carregada.")
+
+-- Start heartbeat only after successful hub initialization.
+startWessHubAccessHeartbeat(screenGui)

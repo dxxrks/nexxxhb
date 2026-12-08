@@ -87,15 +87,35 @@ local shell = make("Frame", {
     BorderSizePixel = 0,
 }, bg)
 corner(shell, 20)
--- Static dark violet theme, confined to the window.
+-- Matte violet base and two static, softly blended lighting layers.
 make("UIGradient", {
     Rotation = 90,
     Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 12, 43)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(20, 16, 30)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(65, 48, 82)),
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 16, 46)),
+        ColorSequenceKeypoint.new(0.18, Color3.fromRGB(23, 17, 37)),
+        ColorSequenceKeypoint.new(0.38, Color3.fromRGB(17, 15, 26)),
+        ColorSequenceKeypoint.new(0.58, Color3.fromRGB(21, 18, 32)),
+        ColorSequenceKeypoint.new(0.78, Color3.fromRGB(34, 25, 49)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(57, 43, 73)),
     }),
 }, shell)
+local function matteLayer(name, tint, rotation, stops)
+    local layer = make("Frame", {
+        Name = name, Size = UDim2.fromScale(1,1),
+        BackgroundColor3 = tint, BorderSizePixel = 0,
+        Active = false, ZIndex = 1,
+    }, shell)
+    corner(layer,20)
+    make("UIGradient", {Rotation = rotation, Transparency = NumberSequence.new(stops)}, layer)
+end
+matteLayer("VioletAmbient", Color3.fromRGB(99, 52, 155), 35, {
+    NumberSequenceKeypoint.new(0,0.84), NumberSequenceKeypoint.new(0.32,0.96),
+    NumberSequenceKeypoint.new(0.65,1), NumberSequenceKeypoint.new(1,0.90),
+})
+matteLayer("LavenderMist", Color3.fromRGB(221, 210, 239), 125, {
+    NumberSequenceKeypoint.new(0,1), NumberSequenceKeypoint.new(0.38,0.99),
+    NumberSequenceKeypoint.new(0.72,0.97), NumberSequenceKeypoint.new(1,0.87),
+})
 local rim = make("UIStroke", {
     Color = Color3.fromRGB(255,255,255), Thickness = 1.5, Transparency = 0.08,
 }, shell)
@@ -478,7 +498,7 @@ local account = make("Frame", {
 corner(account, 18)
 make("UIGradient", {
     Rotation = 105,
-    Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(190,190,205)),
+    Color = ColorSequence.new(Color3.fromRGB(218,211,230), Color3.fromRGB(204,198,218)),
 }, account)
 local accountRim = make("UIStroke", {
     ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -486,7 +506,7 @@ local accountRim = make("UIStroke", {
 }, account)
 make("UIGradient", {
     Rotation = 125,
-    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(0.5,0.85), NumberSequenceKeypoint.new(1,0.35)}),
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.65), NumberSequenceKeypoint.new(0.5,0.78), NumberSequenceKeypoint.new(1,0.65)}),
 }, accountRim)
 local iconArt = {
 ArrowOpen={w=20,h=12,runs={{0,0,1,102},{1,0,1,204},{2,0,1,51},{17,0,1,51},{18,0,1,204},{19,0,1,102},{0,1,1,204},{1,1,1,255},{2,1,1,153},{17,1,1,153},{18,1,1,255},{19,1,1,204},{0,2,1,102},{1,2,1,255},{2,2,1,204},{17,2,2,255},{19,2,1,102},{1,3,1,204},{2,3,1,255},{3,3,1,102},{16,3,1,102},{17,3,1,255},{18,3,1,204},{1,4,1,153},{2,4,1,255},{3,4,1,204},{15,4,1,51},{16,4,2,255},{18,4,1,102},{2,5,1,204},{3,5,1,255},{4,5,1,153},{15,5,1,153},{16,5,1,255},{17,5,1,204},{2,6,1,102},{3,6,2,255},{5,6,1,102},{14,6,1,102},{15,6,2,255},{17,6,1,51},{3,7,1,153},{4,7,2,255},{6,7,1,102},{13,7,1,102},{14,7,2,255},{16,7,1,153},{4,8,1,153},{5,8,2,255},{7,8,1,153},{8,8,1,51},{11,8,1,51},{12,8,1,153},{13,8,2,255},{15,8,1,153},{5,9,1,153},{6,9,3,255},{9,9,2,153},{11,9,3,255},{14,9,1,153},{6,10,1,51},{7,10,1,204},{8,10,4,255},{12,10,1,204},{13,10,1,51},{8,11,1,102},{9,11,2,153},{11,11,1,102}}},
@@ -868,7 +888,7 @@ local function selectTab(name)
     clearCards()
     for key, button in pairs(tabButtons) do
         TweenService:Create(tabDots[key], TweenInfo.new(0.16), {BackgroundColor3 = key == name and COLORS.accent or COLORS.muted}):Play()
-        TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = key == name and 0.78 or 1, TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
+        TweenService:Create(button,TweenInfo.new(0.16),{BackgroundTransparency = key == name and 0.84 or 1, TextColor3 = key == name and COLORS.text or COLORS.muted}):Play()
     end
 end
 for _, name in ipairs({"ESP V1","ESP V2","ESP V3"}) do
@@ -883,7 +903,7 @@ end
 local function refreshChildren()
     for name, refs in pairs(childButtons) do
         local active = currentCategory == "Game" and selectedChild == name
-        TweenService:Create(refs.button,TweenInfo.new(0.16),{BackgroundTransparency = active and 0.79 or 1, TextColor3 = active and COLORS.text or COLORS.muted}):Play()
+        TweenService:Create(refs.button,TweenInfo.new(0.16),{BackgroundTransparency = active and 0.84 or 1, TextColor3 = active and COLORS.text or COLORS.muted}):Play()
         TweenService:Create(refs.label,TweenInfo.new(0.16),{TextColor3 = active and COLORS.text or COLORS.muted}):Play()
         refs.dot.Visible = active
         refs.icon.TextColor3 = active and COLORS.text or COLORS.muted
@@ -897,7 +917,7 @@ local function selectCategory(name)
     for category, refs in pairs(navButtons) do
         local active = category == name
         TweenService:Create(refs.button, TweenInfo.new(0.18), {
-            BackgroundTransparency = category == "Game" and 1 or (active and 0.79 or 0.90),
+            BackgroundTransparency = category == "Game" and 1 or (active and 0.84 or 0.91),
             BackgroundColor3 = Color3.new(1,1,1),
         }):Play()
         refs.label.TextColor3 = active and COLORS.text or COLORS.muted
@@ -940,7 +960,7 @@ for index, item in ipairs(categories) do
     corner(button, 18)
     make("UIGradient", {
         Rotation = 105,
-        Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(190,190,205)),
+        Color = ColorSequence.new(Color3.fromRGB(218,211,230), Color3.fromRGB(204,198,218)),
     }, button)
     local rim = make("UIStroke", {
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -948,7 +968,7 @@ for index, item in ipairs(categories) do
     }, button)
     make("UIGradient", {
         Rotation = 125,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(0.5,0.85), NumberSequenceKeypoint.new(1,0.35)}),
+        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.65), NumberSequenceKeypoint.new(0.5,0.78), NumberSequenceKeypoint.new(1,0.65)}),
     }, rim)
     local icon = make("TextLabel", {
         Position = UDim2.fromOffset(6, 0), Size = UDim2.fromOffset(17, 36),

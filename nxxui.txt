@@ -1,3 +1,4 @@
+-- WessHub | performance revision: native PC/tube rendering, bounded visual updates, reorganized Neverlose UI.
 -- WessHub | Access key gate with remembered access per Roblox account/device.
 -- Access is issued to testers who have agreed to session registration before distribution.
 -- Subsequent starts validate the locally remembered key before initializing the hub.
@@ -1436,13 +1437,13 @@ local ESPConfig = {
     BoxSurvivorOutlineTransparency = 0,
     BoxBeastOutlineTransparency = 0,
     PCFill = Color3.fromRGB(0, 160, 255),
-    PCOutline = Color3.fromRGB(0, 120, 255),
-    PCFillTransparency = 0.55,
-    PCOutlineTransparency = 0.65,
-    TubeFill = Color3.fromRGB(0, 220, 255),
-    TubeOutline = Color3.fromRGB(0, 120, 255),
-    TubeFillTransparency = 0.55,
-    TubeOutlineTransparency = 0.65,
+    PCOutline = Color3.fromRGB(0, 0, 0),
+    PCFillTransparency = 0.5,
+    PCOutlineTransparency = 0.25,
+    TubeFill = Color3.fromRGB(13, 105, 172),
+    TubeOutline = Color3.fromRGB(0, 0, 0),
+    TubeFillTransparency = 0.5,
+    TubeOutlineTransparency = 0.25,
     DoorFill = Color3.fromRGB(255, 190, 40),
     DoorOutline = Color3.fromRGB(255, 255, 255),
     DoorOpenFill = Color3.fromRGB(50, 255, 100),
@@ -2018,7 +2019,7 @@ local function getDoorLeafParts(doorModel)
 end
 
 -- Cache vinculado a uma partida, independente dos estados dos toggles.
-State.ObjectRound = {Map=nil, Revision=0, ReadyAt=math.huge, ExitObjects=nil}
+State.ObjectRound = {Map=nil, Revision=0, ReadyAt=math.huge, ExitObjects=nil, NativeObjects={}, NativeRevision=-1, NativeConnections={}}
 
 local function findMapObjects(kind, mapOverride)
     local map = mapOverride or getCurrentMap()
@@ -2066,6 +2067,8 @@ end
 local function clearMapHighlights(kind)
     for object, highlight in pairs(MapHighlights) do
         if not kind or highlight:GetAttribute("WessHKind") == kind then
+            local connection = State.ObjectRound.NativeConnections[object]
+            if connection then connection:Disconnect(); State.ObjectRound.NativeConnections[object] = nil end
             if highlight and highlight.Parent then highlight:Destroy() end
             MapHighlights[object] = nil
         end
@@ -2073,10 +2076,9 @@ local function clearMapHighlights(kind)
 end
 
 local function refreshMapESP(kind, enabled)
-    if kind == "PC" or kind == "Tube" then clearMapHighlights(kind); return end
     if not enabled then clearMapHighlights(kind) return end
     local round = State.ObjectRound
-    if kind == "Exit" and (not round.Map or os.clock() < round.ReadyAt) then
+    if (kind == "Exit" or kind == "PC" or kind == "Tube") and (not round.Map or os.clock() < round.ReadyAt) then
         clearMapHighlights(kind)
         return
     end
@@ -2098,7 +2100,23 @@ local function refreshMapESP(kind, enabled)
         Door = ESPConfig.DoorOutlineTransparency, Exit = ESPConfig.ExitOutlineTransparency,
     }
     local currentObjects
-    if kind == "Exit" then
+    if kind == "PC" or kind == "Tube" then
+        if round.NativeRevision ~= round.Revision then
+            round.NativeRevision = round.Revision
+            round.NativeObjects = {}
+        end
+        if not round.NativeObjects[kind] then
+            local objects = {}
+            for _, obj in ipairs(round.Map:GetChildren()) do
+                if (kind == "PC" and obj.Name == "ComputerTable" and obj:FindFirstChild("Screen")) or
+                    (kind == "Tube" and obj.Name == "FreezePod") then
+                    objects[#objects+1] = obj
+                end
+            end
+            round.NativeObjects[kind] = objects
+        end
+        currentObjects = round.NativeObjects[kind]
+    elseif kind == "Exit" then
         -- Apenas a primeira ativacao da partida procura as saidas no mapa.
         -- Alterar estilo ou desligar/ligar usa a mesma lista.
         if round.ExitObjects == nil then
@@ -2110,7 +2128,7 @@ local function refreshMapESP(kind, enabled)
     end
     local present = {}
     for _, object in ipairs(currentObjects) do
-        if object.Parent and (kind ~= "Exit" or object:IsDescendantOf(round.Map)) then
+        if object.Parent and (kind == "Door" or (round.Map and object:IsDescendantOf(round.Map))) then
             present[object] = true
         end
     end
@@ -2119,6 +2137,8 @@ local function refreshMapESP(kind, enabled)
     for object, visual in pairs(MapHighlights) do
         if visual and visual:GetAttribute("WessHKind") == kind then
             if not object or not object.Parent or not present[object] then
+                local connection = round.NativeConnections[object]
+                if connection then connection:Disconnect(); round.NativeConnections[object] = nil end
                 visual:Destroy()
                 MapHighlights[object] = nil
             end
@@ -2189,7 +2209,18 @@ local function refreshMapESP(kind, enabled)
                 MapHighlights[object] = highlight
             end
             highlight.Adornee = object
-            highlight.FillColor = colors[kind]
+            local screen = kind == "PC" and object:FindFirstChild("Screen")
+            if screen and screen:IsA("BasePart") then
+                highlight.FillColor = screen.BrickColor.Color
+                if not round.NativeConnections[object] then
+                    round.NativeConnections[object] = screen:GetPropertyChangedSignal("BrickColor"):Connect(function()
+                        local h = MapHighlights[object]
+                        if h and h.Parent and screen.Parent then h.FillColor = screen.BrickColor.Color end
+                    end)
+                end
+            else
+                highlight.FillColor = colors[kind]
+            end
             highlight.OutlineColor = outlines[kind] or Color3.new(1, 1, 1)
             highlight.FillTransparency = fillTransparency[kind] or 0.55
             highlight.OutlineTransparency = outlineTransparency[kind] or 0
@@ -3683,7 +3714,9 @@ end
 task.spawn(function()
     while overlay.Parent do
         local now=os.clock()
-        if now-ProgressScanAt>=3 then ProgressScanAt=now; pcall(scanProgressObjects) end
+        if (TimerSettings.PC or TimerSettings.Exit or TimerSettings.Door) and now-ProgressScanAt>=3 then
+            ProgressScanAt=now; pcall(scanProgressObjects)
+        end
         if now-ProgressUpdateAt>=0.10 then
             ProgressUpdateAt=now
             if TimerSettings.PC or TimerSettings.Exit or TimerSettings.Door then
@@ -3719,7 +3752,7 @@ end)
 -- Escopo isolado para não aumentar o número de variáveis locais do chunk.
 task.spawn(function()
     local round = State.ObjectRound
-    local lastMap, lastExitRevision, lastExitFlag
+    local lastMap, lastExitRevision, lastExitFlag, lastNativeRevision, lastPCFlag, lastTubeFlag
     local activeValue, mapValue, activeConnection, mapConnection
     local function syncRound()
         local active = ReplicatedStorage:FindFirstChild("IsGameActive")
@@ -3730,7 +3763,10 @@ task.spawn(function()
             round.Revision = round.Revision + 1
             round.ReadyAt = roundMap and (os.clock() + 0.35) or math.huge
             round.ExitObjects = nil
+            round.NativeObjects = {}
             clearMapHighlights("Exit")
+            clearMapHighlights("PC")
+            clearMapHighlights("Tube")
         end
     end
     local function disconnect()
@@ -3740,7 +3776,7 @@ task.spawn(function()
     screenGui.Destroying:Connect(function()
         disconnect()
         round.Map=nil; round.Revision = round.Revision + 1; round.ExitObjects=nil
-        clearMapHighlights("Exit")
+        clearMapHighlights()
     end)
     while screenGui.Parent do
         -- Reata os sinais caso os ValueObjects sejam recriados entre partidas.
@@ -3761,6 +3797,11 @@ task.spawn(function()
         -- Portas continuam dinamicas; PCs, capsulas e saidas nao sao revarridos.
         if FeatureState.DoorESP then refreshMapESP("Door", true) end
         if not round.Map or os.clock() >= round.ReadyAt then
+            if lastNativeRevision ~= round.Revision or lastPCFlag ~= FeatureState.PCESP or lastTubeFlag ~= FeatureState.TubeESP then
+                lastNativeRevision, lastPCFlag, lastTubeFlag = round.Revision, FeatureState.PCESP, FeatureState.TubeESP
+                refreshMapESP("PC", FeatureState.PCESP)
+                refreshMapESP("Tube", FeatureState.TubeESP)
+            end
             if lastExitRevision ~= round.Revision or lastExitFlag ~= FeatureState.ExitESP then
                 lastExitRevision, lastExitFlag = round.Revision, FeatureState.ExitESP
                 refreshMapESP("Exit", FeatureState.ExitESP)
@@ -3780,7 +3821,11 @@ do
     bloom.Threshold = 0.8
     bloom.Enabled = false
     bloom.Parent = Lighting
-    RunService.Heartbeat:Connect(function()
+    local elapsed=0
+    local bloomConnection=RunService.Heartbeat:Connect(function(dt)
+        elapsed+=dt
+        if elapsed<0.1 then return end
+        elapsed=0
         local active = false
         local function check(plr, h, prefix)
             if not h or not h.Parent or not h.Adornee or h.OutlineTransparency >= 1 then return end
@@ -3795,8 +3840,9 @@ do
         if FeatureState.BoxESP then
             for plr, h in pairs(BoxHighlights) do check(plr, h, "Box") end
         end
-        bloom.Enabled = active
+        if bloom.Enabled~=active then bloom.Enabled = active end
     end)
+    screenGui.Destroying:Connect(function() bloomConnection:Disconnect(); bloom:Destroy() end)
 end
 
 -- Project the full oriented leaf volume and draw only its outer convex silhouette.
@@ -3804,8 +3850,12 @@ do
     local function cross(a,b,c)
         return (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X)
     end
-    RunService.RenderStepped:Connect(function()
+    local nextUpdate=0
+    local doorRender=RunService.RenderStepped:Connect(function()
         if not FeatureState.DoorESP then return end
+        local now=os.clock()
+        if now<nextUpdate then return end
+        nextUpdate=now+1/30
         local camera = Workspace.CurrentCamera
         if not camera then return end
         for object, visual in pairs(MapHighlights) do
@@ -3878,12 +3928,22 @@ do
             end
         end
     end)
+    screenGui.Destroying:Connect(function() doorRender:Disconnect() end)
 end
 
-RunService.RenderStepped:Connect(function()
+-- Native highlight properties do not need to be rewritten at display FPS.
+do
+local nextUpdate=0
+local overlaysWereActive=false
+local renderConnection=RunService.RenderStepped:Connect(function()
+    local now=os.clock()
+    if now<nextUpdate then return end
+    nextUpdate=now+1/30
     if FeatureState.Tracers or FeatureState.BoxESP or FeatureState.SkeletonESP then
+        overlaysWereActive=true
         renderPlayerOverlays()
-    else
+    elseif overlaysWereActive then
+        overlaysWereActive=false
         -- Continua limpando os desenhos no mesmo frame em que o último ESP é desligado.
         for _, record in pairs(ESPDrawings) do hideRecord(record) end
         for plr, highlight in pairs(BoxHighlights) do
@@ -3899,7 +3959,7 @@ RunService.RenderStepped:Connect(function()
             local record = PlayerHighlights[plr]
             local label = record and record[2] and record[2]:FindFirstChildOfClass("TextLabel")
             local root = getRoot(plr)
-            if label and root then
+            if ESPConfig.ShowLabels and label and root then
                 local myRoot = getRoot(player)
                 local distance = myRoot and math.floor((root.Position-myRoot.Position).Magnitude) or 0
                 local role = plr.Character and plr.Character:FindFirstChild("BeastPowers") and " [BEAST]" or ""
@@ -3908,6 +3968,8 @@ RunService.RenderStepped:Connect(function()
         end
     end
 end)
+screenGui.Destroying:Connect(function() renderConnection:Disconnect() end)
+end
 
 Players.PlayerAdded:Connect(function(plr)
     plr.CharacterAdded:Connect(function() task.wait(0.6); if FeatureState.PlayerESP then addPlayerESP(plr) end end)
@@ -4871,11 +4933,14 @@ addPage(11, {
     {type="separator"},
     {type="label", title="COMPUTER ESP COLORS"},
     {type="colorpicker", title="PC Outline", defaultColor=ESPConfig.PCOutline, getColor=function() return ESPConfig.PCOutline end, callback=function(c) ESPConfig.PCOutline=c; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="PC" then h.OutlineColor=c end end end},
-    {type="slider", title="PC Outline Transparency", defaultValue=65,minValue=0,maxValue=100,callback=function(v) ESPConfig.PCOutlineTransparency=v/100; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="PC" then h.OutlineTransparency=v/100 end end end},
+    {type="slider", title="PC Outline Transparency", defaultValue=25,minValue=0,maxValue=100,callback=function(v) ESPConfig.PCOutlineTransparency=v/100; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="PC" then h.OutlineTransparency=v/100 end end end},
     {type="separator"},
+    {type="slider", title="PC Fill Transparency", defaultValue=50,minValue=0,maxValue=100,callback=function(v) ESPConfig.PCFillTransparency=v/100; refreshMapESP("PC",FeatureState.PCESP) end},
     {type="label", title="CAPSULE / TUBE ESP COLORS"},
+    {type="colorpicker", title="Capsule Fill", defaultColor=ESPConfig.TubeFill,getColor=function() return ESPConfig.TubeFill end,callback=function(c) ESPConfig.TubeFill=c; refreshMapESP("Tube",FeatureState.TubeESP) end},
+    {type="slider", title="Capsule Fill Transparency", defaultValue=50,minValue=0,maxValue=100,callback=function(v) ESPConfig.TubeFillTransparency=v/100; refreshMapESP("Tube",FeatureState.TubeESP) end},
     {type="colorpicker", title="Capsule Outline", defaultColor=ESPConfig.TubeOutline, getColor=function() return ESPConfig.TubeOutline end, callback=function(c) ESPConfig.TubeOutline=c; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="Tube" then h.OutlineColor=c end end end},
-    {type="slider", title="Capsule Outline Transparency", defaultValue=65,minValue=0,maxValue=100,callback=function(v) ESPConfig.TubeOutlineTransparency=v/100; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="Tube" then h.OutlineTransparency=v/100 end end end},
+    {type="slider", title="Capsule Outline Transparency", defaultValue=25,minValue=0,maxValue=100,callback=function(v) ESPConfig.TubeOutlineTransparency=v/100; for _,h in pairs(MapHighlights) do if h and h.Parent and h:GetAttribute("WessHKind")=="Tube" then h.OutlineTransparency=v/100 end end end},
     {type="separator"},
     {type="label", title="EXIT ESP COLORS"},
     {type="colorpicker", title="Exit Fill", defaultColor=ESPConfig.ExitFill, getColor=function() return ESPConfig.ExitFill end, callback=function(c) ESPConfig.ExitFill=c; refreshMapESP("Exit",FeatureState.ExitESP) end},
@@ -5019,155 +5084,6 @@ do
         end
     end
     local playerEnabled = false
-    local objectCache = {PC={}, Tube={}}
-    local cacheRevision = -1
-    local cacheMap, scanBusy
-    local loaded = {PC=false, Tube=false}
-    local kinds = {"PC","Tube"}
-    local function collectObjects(map, pc, tube, alive)
-        local found = {PC={},Tube={}}
-        if not map then return found end
-        for i,object in ipairs(map:GetDescendants()) do
-            local lower=object.Name:lower()
-            if pc and object:IsA("Model") and lower=="computertable" then
-                found.PC[#found.PC+1]=object
-            end
-            if tube and (object:IsA("Model") or object:IsA("BasePart")) and
-                (lower:find("freeze",1,true) or lower:find("tube",1,true) or lower:find("pod",1,true)) then
-                found.Tube[#found.Tube+1]=object
-            end
-            if i%128==0 then task.wait(); if not alive() then return nil end end
-        end
-        return found
-    end
-    -- Geometria em cache: ate tres volumes por PC, um por capsula.
-    -- Prioriza componentes identificaveis; em modelos sem nomes descritivos,
-    -- usa a geometria dos componentes principais como fallback.
-    local function cacheObjects(kind, objects, alive)
-        local result, selected = {}, {}
-        for _, object in ipairs(objects) do selected[object] = true end
-        for index, object in ipairs(objects) do
-            if index%4==0 then task.wait(); if not alive() then return nil end end
-            local ancestor, nested = object.Parent, false
-            while ancestor do
-                if selected[ancestor] then nested = true; break end
-                ancestor = ancestor.Parent
-            end
-            if not nested and object.Parent then
-                local cf, size
-                if object:IsA("Model") then cf, size = object:GetBoundingBox()
-                elseif object:IsA("BasePart") then cf, size = object.CFrame, object.Size end
-                if cf and size then
-                    -- Geometria simplificada por componentes, em cache.
-                    local volumes = {}
-                    local function volume(frame, dimensions)
-                        local corners = {}
-                        local half=dimensions*0.5
-                        for x=-1,1,2 do for y=-1,1,2 do for z=-1,1,2 do
-                            corners[#corners+1]=frame:PointToWorldSpace(Vector3.new(half.X*x,half.Y*y,half.Z*z))
-                        end end end
-                        volumes[#volumes+1]=corners
-                    end
-                    if kind == "PC" and object:IsA("Model") then
-                        -- Contorno simplificado: monitor, bloco/base e suporte de ligacao.
-                        -- Sem volumes extras de detalhes, molduras ou adornos pequenos.
-                        local parts={}
-                        for _,part in ipairs(object:GetDescendants()) do
-                            if part:IsA("BasePart") and part.Transparency<0.95 then
-                                local v=part.Size
-                                parts[#parts+1]={part=part,weight=v.X*v.Y*v.Z,name=part.Name:lower()}
-                            end
-                        end
-                        table.sort(parts,function(a,b) return a.weight>b.weight end)
-                        local chosen={}
-                        local function matches(name,words)
-                            for _,word in ipairs(words) do
-                                if name:find(word,1,true) then return true end
-                            end
-                            return false
-                        end
-                        local function named(words)
-                            for _,record in ipairs(parts) do
-                                if not chosen[record.part] and matches(record.name,words) then return record end
-                            end
-                        end
-                        local function take(record)
-                            if not record or chosen[record.part] then return end
-                            local part=record.part
-                            chosen[part]=true
-                            volume(part.CFrame,part.Size)
-                        end
-                        local monitor=named({"monitor","screen","display"})
-                        take(monitor)
-                        local support=named({"connector","stand","support","neck","stem","pole"})
-                        local base=named({"base","block","case","tower","body","table","desk"})
-                        if base~=support then take(base) end
-                        take(support)
-                        -- Se as pecas forem genericas (ex.: Part), mantem as maiores.
-                        for _,record in ipairs(parts) do
-                            if #volumes>=3 then break end
-                            take(record)
-                        end
-                    elseif kind == "Tube" then
-                        -- Cápsula: um único contorno externo do bounding box do modelo.
-                        -- Só 8 vértices são projetados por frame; sem anéis ou peças duplicadas.
-                        volume(cf,size * 0.90)
-                    end
-                    if #volumes==0 then volume(cf,size) end
-                    result[#result+1] = {object=object, volumes=volumes}
-                end
-            end
-        end
-        return result
-    end
-    local function requestScan()
-        local round=State.ObjectRound
-        local map,revision=round.Map,round.Revision
-        if cacheRevision~=revision then
-            cacheRevision,cacheMap=revision,map
-            objectCache={PC={},Tube={}}
-            loaded={PC=false,Tube=false}
-        end
-        if not map or os.clock()<round.ReadyAt or scanBusy then return end
-        -- Cada tipo e preparado no maximo uma vez por partida, sob demanda.
-        -- Desativar o toggle nao descarta a geometria; reativar nao refaz a busca.
-        local pc=FeatureState.PCESP and not loaded.PC
-        local tube=FeatureState.TubeESP and not loaded.Tube
-        if not (pc or tube) then return end
-        scanBusy=true
-        local function alive()
-            return screenGui.Parent~=nil and round.Revision==revision and round.Map==map
-        end
-        task.defer(function()
-            local ok,err=pcall(function()
-                if not alive() then return end
-                local found=collectObjects(map,pc,tube,alive)
-                if not found then return end
-                for _,kind in ipairs(kinds) do
-                    if not alive() then return end
-                    if (kind=="PC" and pc) or (kind=="Tube" and tube) then
-                        local entries=cacheObjects(kind,found[kind],alive)
-                        if not entries then return end
-                        if alive() then
-                            objectCache[kind]=entries
-                            loaded[kind]=true
-                        end
-                    end
-                end
-            end)
-            scanBusy=false
-            if not ok then
-                -- Nao insistir em uma busca defeituosa a cada frame.
-                if alive() then
-                    if pc then loaded.PC=true end
-                    if tube then loaded.Tube=true end
-                end
-                warn("[WessH object cache] "..tostring(err))
-            end
-        end)
-    end
-    local objectPoints={}
-    local objectPolys={}
     local function render()
         used=0
         local camera=Workspace.CurrentCamera
@@ -5187,42 +5103,6 @@ do
                             end
                         end
                         drawPolys(polys,color,alpha)
-                    end
-                end
-            end
-        end
-        if camera and (FeatureState.PCESP or FeatureState.TubeESP) then
-            local round=State.ObjectRound
-            local map = round.Map
-            local viewport=camera.ViewportSize
-            for _,kind in ipairs(kinds) do
-                if FeatureState[kind.."ESP"] then
-                    local color=ESPConfig[kind.."Outline"]
-                    local alpha=ESPConfig[kind.."OutlineTransparency"]
-                    if alpha<1 then
-                        for _,entry in ipairs(objectCache[kind]) do
-                            if map and cacheMap==map and cacheRevision==round.Revision and entry.object.Parent and entry.object:IsDescendantOf(map) then
-                                table.clear(objectPolys)
-                                for _,corners in ipairs(entry.volumes) do
-                                    table.clear(objectPoints)
-                                    local valid=true
-                                    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
-                                    for _,corner in ipairs(corners) do
-                                        local p=camera:WorldToViewportPoint(corner)
-                                        if p.Z<=0.05 then valid=false; break end
-                                        objectPoints[#objectPoints+1]=Vector2.new(p.X,p.Y)
-                                        minX,minY=math.min(minX,p.X),math.min(minY,p.Y)
-                                        maxX,maxY=math.max(maxX,p.X),math.max(maxY,p.Y)
-                                    end
-                                    -- Ignore volumes wholly outside the screen (margin for line width).
-                                    if valid and maxX>=-3 and maxY>=-3 and minX<=viewport.X+3 and minY<=viewport.Y+3 then
-                                        local poly=hull(objectPoints)
-                                        if #poly>=3 then objectPolys[#objectPolys+1]=poly end
-                                    end
-                                end
-                                drawPolys(objectPolys,color,alpha,true)
-                            end
-                        end
                     end
                 end
             end
@@ -5250,16 +5130,23 @@ do
         layer.ClipsDescendants=true
         layer.ZIndex=3
         layer.Parent=screenGui
+        local nextUpdate = 0
         connection=RunService.RenderStepped:Connect(function()
+            local now=os.clock()
+            if now < nextUpdate then return end
+            nextUpdate=now+1/30
             local ok,err=pcall(render)
             if not ok then stop(); warn("[WessH V3] "..tostring(err)) end
         end)
     end
     local monitor
-    monitor=RunService.Heartbeat:Connect(function()
+    local elapsed=0
+    monitor=RunService.Heartbeat:Connect(function(dt)
         if not screenGui.Parent then monitor:Disconnect(); stop(); return end
-        requestScan()
-        if playerEnabled or (State.ObjectRound.Map and (FeatureState.PCESP or FeatureState.TubeESP)) then ensureRenderer() elseif connection then stop() end
+        elapsed+=dt
+        if elapsed<0.05 then return end
+        elapsed=0
+        if playerEnabled then ensureRenderer() elseif connection then stop() end
     end)
     screenGui.Destroying:Connect(function() monitor:Disconnect() end)
     end
@@ -5464,6 +5351,7 @@ local function buildNeverloseBridge()
         restoreCustomizations(entries,"Todas as customizacoes restauradas.")
     end
     -- Each original page is shown as a group; subpages become adjacent groups.
+    local plannedPages={}
     local function renderPage(sub, tab, number, title, side, seen)
         if seen[number] then return end
         seen[number]=true
@@ -5500,24 +5388,34 @@ local function buildNeverloseBridge()
             end
         end
         for _,d in ipairs(page.items) do
-            if d.type=="page" then renderPage(sub,tab,d.targetPage,d.title,side=="Left" and "Right" or "Left",seen) end
+            if d.type=="page" and not plannedPages[d.targetPage] then renderPage(sub,tab,d.targetPage,d.title,side=="Left" and "Right" or "Left",seen) end
         end
     end
     local layout={
         {category="GAME", entries={
-            {"ESP",icons.user,{{"Players",10},{"Objects",20}}},
-            {"Timers",icons.feather,{{"Timers",6},{"Progress",22}}},
-            {"Actions",icons.hammer,{{"Danger",7},{"Rope",8}}},
+            {"Visual",icons.user,{{"Player ESP",10},{"Object ESP",20},{"Nick / Level",16}}},
+            {"Gadgets",icons.feather,{{"Timers",6},{"Progress",22}}},
+            {"Camera Views",icons.camera or icons.code,{{"Camera",24}}},
+            {"Danger Settings",icons.hammer,{{"Danger",7},{"Rope",8}}},
+        }},
+        {category="CUSTOMIZATION", entries={
+            {"ESP Customization",icons.pallet,{{"Players",11},{"Player V3",18},{"Objects",19}}},
+            {"Gadget Customization",icons.feather,{{"Timers",9},{"Runner",17},{"Progress Settings",21},{"PC Progress",12},{"Door Progress",13},{"Exit Progress",30}}},
+            {"General Customization",icons.pallet,{{"Display",2},{"HUD / Crosshair",29}}},
         }},
         {category="ADVANCED", entries={
-            {"Advanced",icons.code,{{"Performance",23},{"Camera",24},{"Movement",28}}},
-            {"World",icons.pallet,{{"Lighting",25},{"Audio",26},{"Display",2}}},
-            {"Visual",icons.ghost,{{"Nick / Level",16},{"HUD",29}}},
+            {"Performance",icons.code,{{"Performance",23}}},
+            {"World",icons.ghost,{{"Lighting",25},{"Audio",26},{"Movement / TP",28}}},
         }},
-        {category="SETTINGS",entries={
-            {"Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
+        {category="SETTINGS", entries={
+            {"UI Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
         }},
     }
+    for _,category in ipairs(layout) do
+        for _,entry in ipairs(category.entries) do
+            for _,page in ipairs(entry[3]) do plannedPages[page[2]]=true end
+        end
+    end
     local seen={}
     for _,category in ipairs(layout) do
         Window:AddCategory(category.category)
@@ -5759,9 +5657,13 @@ local function buildNeverloseBridge()
         end,
     }
     local lastBorderColor
+    local nextRgbUpdate=0
     local rgbConnection=RunService.RenderStepped:Connect(function()
-        if not screenGui.Parent then return end
-        local color=UiRgbEnabled and Color3.fromHSV((os.clock()*.16)%1,1,1) or Theme.border
+        if not screenGui.Parent or not Window:IsVisible() then return end
+        local now=os.clock()
+        if now<nextRgbUpdate then return end
+        nextRgbUpdate=now+1/30
+        local color=UiRgbEnabled and Color3.fromHSV((now*.16)%1,1,1) or Theme.border
         if lastBorderColor~=color then Window:SetBorderColor(color); lastBorderColor=color end
         for i=#rgbInnerLines,1,-1 do
             local item=rgbInnerLines[i]

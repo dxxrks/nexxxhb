@@ -4463,44 +4463,86 @@ addPage(15, {
 
 
 do
--- Calibragem visual de gama local. ColorCorrectionEffect nao expoe gamma puro;
--- Experimental: exposicao, brilho e contraste; 1.00 como neutro.
+-- Calibracao visual: aproxima a gama por exposicao e cor, sem loops por frame.
+-- O Roblox nao fornece uma curva de gamma de monitor via ColorCorrectionEffect.
 local GammaCorrection = Lighting:FindFirstChild("WessH_GammaCalibration")
 if not GammaCorrection or not GammaCorrection:IsA("ColorCorrectionEffect") then
     GammaCorrection=Instance.new("ColorCorrectionEffect")
     GammaCorrection.Name="WessH_GammaCalibration"
     GammaCorrection.Parent=Lighting
 end
--- O efeito inicia desligado; a gama so e aplicada pelo toggle.
 GammaCorrection.Enabled=false
-local GammaValue=1.37
-local GammaEnabled=false
+local calibration={enabled=false,gamma=2.0,saturation=0.08,contrast=0.02,brightness=0,base=nil,expected=nil,connection=nil}
 
-local function applyGammaCalibration(value)
-    GammaValue=math.clamp(tonumber(value) or 1.37,0.5,2.0)
-    if not GammaEnabled then return end
-    local adjustment=GammaValue-1
-    GammaCorrection.Brightness=math.clamp(adjustment*0.28,-0.14,0.28)
-    GammaCorrection.Contrast=math.clamp(-adjustment*0.18,-0.18,0.09)
-    GammaCorrection.Saturation=0
+local function applyCalibration()
+    if not calibration.enabled then return end
+    -- Exposure is multiplicative before tone mapping; avoid additive brightness by default.
+    local exposure=math.clamp(calibration.base+(calibration.gamma-1)*1.25,-5,5)
+    calibration.expected=exposure
+    if Lighting.ExposureCompensation~=exposure then Lighting.ExposureCompensation=exposure end
+    GammaCorrection.Brightness=calibration.brightness
+    GammaCorrection.Contrast=calibration.contrast
+    GammaCorrection.Saturation=calibration.saturation
     GammaCorrection.TintColor=Color3.new(1,1,1)
 end
 
 local function setGammaEnabled(enabled)
-    GammaEnabled = enabled == true
-    if GammaEnabled then
-        applyGammaCalibration(GammaValue)
+    enabled=enabled==true
+    if calibration.enabled==enabled then return end
+    if enabled then
+        calibration.base=Lighting.ExposureCompensation
+        calibration.enabled=true
+        applyCalibration()
         GammaCorrection.Enabled=true
+        -- Follow changes to the map's original exposure; no per-frame polling.
+        calibration.connection=Lighting:GetPropertyChangedSignal("ExposureCompensation"):Connect(function()
+            if not calibration.enabled then return end
+            local current=Lighting.ExposureCompensation
+            if math.abs(current-calibration.expected)>0.0001 then
+                calibration.base=current
+                applyCalibration()
+            end
+        end)
     else
+        calibration.enabled=false
+        if calibration.connection then calibration.connection:Disconnect(); calibration.connection=nil end
         GammaCorrection.Enabled=false
+        if calibration.base~=nil then Lighting.ExposureCompensation=calibration.base end
+        calibration.base=nil
+        calibration.expected=nil
     end
 end
 
+local function adjust(field,value,default,minimum,maximum)
+    local n=tonumber(value)
+    if not n or n~=n then n=default end
+    calibration[field]=math.clamp(n,minimum,maximum)
+    applyCalibration()
+end
+local function resetCalibration()
+    calibration.gamma=1
+    calibration.saturation=0
+    calibration.contrast=0
+    calibration.brightness=0
+    State.Values["2:Ajustar gama"]=1
+    State.Values["2:Saturacao"]=0
+    State.Values["2:Contraste"]=0
+    State.Values["2:Brilho"]=0
+    applyCalibration()
+end
+screenGui.Destroying:Connect(function()
+    setGammaEnabled(false)
+    if GammaCorrection.Parent then GammaCorrection:Destroy() end
+end)
+
 addPage(2, {
     {type="label", title="CALIBRACAO DE VIDEO"},
-    {type="toggle", title="Gama ativada", description="Ative para aplicar o ajuste. Ao executar o hub, inicia desligada.", isOn=false, callback=setGammaEnabled},
-    {type="slider", title="Ajustar gama", description="Ajuste de gama original. 1.00 = neutro; valor inicial 1.37.", defaultValue=1.37,minValue=0.5,maxValue=2.0,isFloating=true,callback=applyGammaCalibration},
-    {type="invoke", title="Resetar gama", description="Volta o valor para 1.00; so altera a imagem se estiver ativada.", callback=function() GammaValue=1; if GammaEnabled then applyGammaCalibration(1) end end},
+    {type="toggle", title="Gama ativada", description="Ativa a calibracao aproximada. Inicia desligada.", isOn=false, callback=setGammaEnabled},
+    {type="slider", title="Ajustar gama", description="Exposicao equivalente; 1.00 neutro, 2.00 maximo aproximado.", defaultValue=2.0,minValue=0.5,maxValue=2.0,isFloating=true,callback=function(v) adjust("gamma",v,2.0,0.5,2.0) end},
+    {type="slider", title="Saturacao", description="Intensidade das cores, sem mudar o matiz.", defaultValue=0.08,minValue=-0.5,maxValue=0.5,isFloating=true,callback=function(v) adjust("saturation",v,0.08,-0.5,0.5) end},
+    {type="slider", title="Contraste", description="Separacao entre tons claros e escuros.", defaultValue=0.02,minValue=-0.3,maxValue=0.3,isFloating=true,callback=function(v) adjust("contrast",v,0.02,-0.3,0.3) end},
+    {type="slider", title="Brilho", description="Ajuste aditivo; mantenha em zero para preservar os pretos.", defaultValue=0,minValue=-0.15,maxValue=0.15,isFloating=true,callback=function(v) adjust("brightness",v,0,-0.15,0.15) end},
+    {type="invoke", title="Resetar gama", description="Restaura a calibracao neutra sem alterar o toggle.", callback=resetCalibration},
     {type="separator"},
     {type="toggle", title="Status HUD", description="Mostra GameStatus e HP local.", callback=function(v) statusLabel.Visible=v; if v then updateStatusHUD() end end},
     {type="toggle", title="Sound Booster", description="Aumenta o volume local dos sons; restaura ao desligar.", callback=function(v) FeatureState.SoundBoost=v; applySoundBoost(v) end},
@@ -5189,7 +5231,7 @@ do
     addPage(25,append(take(15,titles("Nofog","Blackfog","Nolight")),take(2,titles("Black Remover","Black Fog Gamma","Global Shadows"))))
     addPage(26,append(take(6,titles("Passos + Som do Pulo")),take(2,titles("Sound Booster"))))
     addPage(27,take(1,function(d) return d.type~="page" end))
-    addPage(2,take(2,titles("Gama ativada","Ajustar gama","Resetar gama")))
+    addPage(2,take(2,titles("Gama ativada","Ajustar gama","Saturacao","Contraste","Brilho","Resetar gama")))
     addPage(28,append(take(15,titles("TP")),old[4]))
     addPage(29,append(take(2,titles("Status HUD")),old[5]))
     addPage(1,{

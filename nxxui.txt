@@ -394,28 +394,13 @@ function Library:CreateWindow(cfg)
     Window.Main = main
     main.Visible = true
     main.Active = true
-    -- Suspend the default camera only while a UI drag owns the pointer.
-    local heldInput, heldCamera, oldCameraType, oldMouseBehavior
+    -- Capture only the GUI pointer; never freeze the character camera.
+    local heldInput
     local function releaseCapture()
-        if heldCamera and workspace.CurrentCamera == heldCamera and heldCamera.CameraType == Enum.CameraType.Scriptable then
-            heldCamera.CameraType = oldCameraType
-        end
-        if oldMouseBehavior and UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
-            UserInputService.MouseBehavior = oldMouseBehavior
-        end
-        heldInput, heldCamera, oldCameraType, oldMouseBehavior = nil, nil, nil, nil
+        heldInput = nil
     end
     local function capture(input)
-        if heldInput == input then return end
-        releaseCapture()
         heldInput = input
-        heldCamera = workspace.CurrentCamera
-        if heldCamera then
-            oldCameraType = heldCamera.CameraType
-            heldCamera.CameraType = Enum.CameraType.Scriptable
-        end
-        oldMouseBehavior = UserInputService.MouseBehavior
-        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
     end
     local releaseConnection = UserInputService.InputEnded:Connect(function(i)
         if heldInput and (i == heldInput or (heldInput.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1)) then releaseCapture() end
@@ -613,7 +598,7 @@ function Library:CreateWindow(cfg)
         Name = "CloseButton", Size = UDim2.fromOffset(30, 30),
         Position = UDim2.new(1, -35, 0, 5), BackgroundTransparency = 1,
         Text = "×", TextSize = 25, Font = Enum.Font.Gotham,
-        TextColor3 = Theme.Text, AutoButtonColor = false, Modal = true, ZIndex = 110, Parent = main,
+        TextColor3 = Theme.Text, AutoButtonColor = false, Modal = false, ZIndex = 110, Parent = main,
     })
     local reopen = New("TextButton", {
         Name = "ReopenButton", Size = UDim2.fromOffset(42, 42),
@@ -744,7 +729,7 @@ function Library:CreateWindow(cfg)
             if child:IsA("GuiObject") and child ~= main and child ~= reopen then child.Visible=false end
         end
         local overlay=New("TextButton",{Name="ProfileOverlay",Size=UDim2.fromScale(1,1),Text="",AutoButtonColor=false,
-            BackgroundTransparency=1,Active=true,Modal=true,ZIndex=300,Parent=gui})
+            BackgroundTransparency=1,Active=true,Modal=false,ZIndex=300,Parent=gui})
         local popup=New("Frame",{Size=UDim2.fromOffset(310,310),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
             BackgroundColor3=Theme.WindowBg,BorderSizePixel=0,Active=true,ZIndex=301,Parent=overlay},{Corner(8),Stroke(Theme.Accent,.25)})
         local v=viewport()
@@ -5179,11 +5164,20 @@ do
         return function(d) return set[d.title]==true end
     end
     local objects=titles("Computer ESP","Tube ESP","Door ESP","Exit ESP","Refresh Map ESP")
-    local objectColors=function(d) return d.title:find("Door",1,true) or d.title:find("PC ",1,true) or d.title:find("Capsule",1,true) or d.title:find("Exit",1,true) end
-    addPage(19,take(11,objectColors))
-    addPage(11,take(11,function(d) return not objectColors(d) end))
+    local function doorColors(d) return d.title:find("Door",1,true) ~= nil end
+    local function pcColors(d) return d.title:find("PC ",1,true) ~= nil end
+    local function capsuleColors(d) return d.title:find("Capsule",1,true) ~= nil end
+    local function exitColors(d) return d.title:find("Exit",1,true) ~= nil end
+    local function boxColors(d) return d.title:find("Box ",1,true) == 1 end
+    local function objectColors(d) return doorColors(d) or pcColors(d) or capsuleColors(d) or exitColors(d) end
+    addPage(31,take(11,pcColors))
+    addPage(32,take(11,capsuleColors))
+    addPage(33,take(11,exitColors))
+    addPage(34,take(11,boxColors))
+    addPage(19,append(take(11,doorColors),{nav("PC ESP",31,"settings"),nav("Capsule ESP",32,"settings"),nav("Exit ESP",33,"settings")}))
+    addPage(11,append(take(11,function(d) return not objectColors(d) and not boxColors(d) end),{nav("Player V3",18,"settings"),nav("Box ESP",34,"settings")}))
     addPage(20,append(take(10,objects),{nav("Object Customization",19,"settings")}))
-    addPage(10,append(take(10,function(d) return not objects(d) and d.type~="page" end),{nav("ESP Customization",11,"settings"),nav("ESP V3 Customization",18,"settings")}))
+    addPage(10,append(take(10,function(d) return not objects(d) and d.type~="page" end),{nav("ESP Customization",11,"settings")}))
     local progress=titles("PC Progress","Personalizar PC Progress","Door Progress","Personalizar Door Progress","Exit Progress","Personalizar Exit Progress","Rescan Progress Objects")
     local progressSettings=titles("PC Display Seconds","Exit Display Seconds","Door Display Seconds","Display Opener Name")
     addPage(21,take(9,progressSettings))
@@ -5317,7 +5311,7 @@ local function buildNeverloseBridge()
             return (number==16 or number==17 or number==23 or number==27) and d.defaultValue~=nil
         end
         if d.type=="toggle" then
-            return number==2 or number==9 or number==11 or number==18 or number==19 or number==21 or number==27
+            return number==2 or number==9 or number==11 or number==18 or number==19 or number==21 or number==27 or number==31 or number==32 or number==33 or number==34
         end
         return false
     end
@@ -5375,7 +5369,8 @@ local function buildNeverloseBridge()
             end
             if #entries>0 then height+=35 end
             if number==27 then height+=35 end
-            local group=sub:AddGroup(title,nil,side,math.max(110,height))
+            local groupTitle=({[11]="Player ESP",[19]="Door ESP"})[number] or title
+            local group=sub:AddGroup(groupTitle,nil,side,math.max(110,height))
             for i,d in ipairs(page.items) do makeControl(group,number,i,d) end
             if #entries>0 then
                 table.insert(sectionResets,entries)
@@ -5387,28 +5382,27 @@ local function buildNeverloseBridge()
                 group:AddButton({Name="Resetar todas as customizacoes",Callback=restoreAllCustomizations})
             end
         end
+        local childSide=side=="Left" and "Right" or "Left"
         for _,d in ipairs(page.items) do
-            if d.type=="page" and not plannedPages[d.targetPage] then renderPage(sub,tab,d.targetPage,d.title,side=="Left" and "Right" or "Left",seen) end
+            if d.type=="page" and not plannedPages[d.targetPage] then
+                renderPage(sub,tab,d.targetPage,d.title,childSide,seen)
+                if number==11 or number==19 then childSide=childSide=="Left" and "Right" or "Left" end
+            end
         end
     end
     local layout={
         {category="GAME", entries={
-            {"Visual",icons.user,{{"Player ESP",10},{"Object ESP",20},{"Nick / Level",16}}},
-            {"Gadgets",icons.feather,{{"Timers",6},{"Progress",22}}},
-            {"Camera Views",icons.camera or icons.code,{{"Camera",24}}},
-            {"Danger Settings",icons.hammer,{{"Danger",7},{"Rope",8}}},
-        }},
-        {category="CUSTOMIZATION", entries={
-            {"ESP Customization",icons.pallet,{{"Players",11},{"Player V3",18},{"Objects",19}}},
-            {"Gadget Customization",icons.feather,{{"Timers",9},{"Runner",17},{"Progress Settings",21},{"PC Progress",12},{"Door Progress",13},{"Exit Progress",30}}},
-            {"General Customization",icons.pallet,{{"Display",2},{"HUD / Crosshair",29}}},
+            {"ESP",icons.user,{{"Players",10},{"Objects",20},{"Player Config",11},{"Object Config",19}}},
+            {"Timers",icons.feather,{{"Timers",6},{"Progress",22}}},
+            {"Actions",icons.hammer,{{"Danger",7},{"Rope",8}}},
         }},
         {category="ADVANCED", entries={
-            {"Performance",icons.code,{{"Performance",23}}},
-            {"World",icons.ghost,{{"Lighting",25},{"Audio",26},{"Movement / TP",28}}},
+            {"Advanced",icons.code,{{"Performance",23},{"Camera",24},{"Movement",28}}},
+            {"World",icons.pallet,{{"Lighting",25},{"Audio",26},{"Display",2}}},
+            {"Visual",icons.ghost,{{"Nick / Level",16},{"HUD",29}}},
         }},
-        {category="SETTINGS", entries={
-            {"UI Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
+        {category="SETTINGS",entries={
+            {"Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
         }},
     }
     for _,category in ipairs(layout) do

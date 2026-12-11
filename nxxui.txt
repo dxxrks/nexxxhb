@@ -27,7 +27,7 @@ local function wesshubAccessGate()
         local ok, value = pcall(function()
             if type(isfile) == "function" and not isfile(cachePath) then return nil end
             local cached = http:JSONDecode(readfile(cachePath))
-            if type(cached) == "table" and cached.version == 1 and cached.userId == player.UserId and cached.informed == true then
+            if type(cached) == "table" and cached.version == 2 and cached.userId == player.UserId and cached.informed == true then
                 return normalizeKey(cached.key)
             end
         end)
@@ -37,7 +37,7 @@ local function wesshubAccessGate()
     local function saveKey(key)
         if type(writefile) ~= "function" then return false end
         local ok = pcall(function()
-            writefile(cachePath, http:JSONEncode({version=1,userId=player.UserId,key=key,informed=true}))
+            writefile(cachePath, http:JSONEncode({version=2,userId=player.UserId,key=key,informed=true}))
         end)
         return ok
     end
@@ -63,7 +63,7 @@ local function wesshubAccessGate()
         if not decoded or type(data) ~= "table" then return nil, "Resposta invalida do servidor." end
         if data.ok == false then
             if data.retry then return nil, "Aguarde alguns segundos e tente novamente." end
-            return false, "Chave invalida, revogada ou sessao expirada."
+            return false, "Chave invalida, vencida, revogada ou sessao expirada."
         end
         if data.ok ~= true then return nil, "Resposta invalida do servidor." end
         return data
@@ -83,11 +83,13 @@ local function wesshubAccessGate()
             if old then old:Destroy() end
             local marker=Instance.new("Folder"); marker.Name="WessHubAccessRuntime"; marker.Parent=parent
             task.spawn(function()
+                local lastOk = os.clock()
                 while marker.Parent and hubGui and hubGui.Parent do
                     task.wait(60)
                     if not marker.Parent or not hubGui.Parent then break end
                     local data,err=send({action="heartbeat",key=approvedKey,session=approvedSession})
-                    if data==false then
+                    if data then lastOk=os.clock() end
+                    if data==false or os.clock()-lastOk>=180 then
                         warn("[WessHub Access] "..tostring(err))
                         if hubGui.Parent then hubGui:Destroy() end
                         break
@@ -108,7 +110,7 @@ local function wesshubAccessGate()
         if session then return makeRuntime(savedKey, session) end
         if rejected then
             forgetKey(); savedKey=nil
-            initialStatus="Chave salva invalida ou revogada. Insira outra."
+            initialStatus="Chave salva invalida, vencida ou revogada. Insira outra."
         else
             initialStatus=why or "Nao foi possivel reconectar. Tente novamente."
         end
@@ -125,12 +127,12 @@ local function wesshubAccessGate()
     local blue=Color3.fromRGB(77,125,255)
     local white=Color3.fromRGB(244,247,255)
     local gui=create("ScreenGui",{Name="WessHubAccessGate",DisplayOrder=2000,ResetOnSpawn=false,IgnoreGuiInset=true},parent)
-    local frame=create("Frame",{Name="Access",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(326,230),BackgroundColor3=bg,BorderSizePixel=0,Active=true},gui)
+    local frame=create("Frame",{Name="Access",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(326,274),BackgroundColor3=bg,BorderSizePixel=0,Active=true},gui)
     create("UICorner",{CornerRadius=UDim.new(0,10)},frame)
     create("UIStroke",{Color=blue,Transparency=.35,Thickness=1},frame)
     local camera=workspace.CurrentCamera
-    local viewport=camera and camera.ViewportSize or Vector2.new(326,230)
-    create("UIScale",{Scale=math.max(.55,math.min(1,(viewport.X-20)/326,(viewport.Y-20)/230))},frame)
+    local viewport=camera and camera.ViewportSize or Vector2.new(326,274)
+    create("UIScale",{Scale=math.max(.55,math.min(1,(viewport.X-20)/326,(viewport.Y-20)/274))},frame)
     local function label(text,y,h,size,color,bold)
         return create("TextLabel",{Text=text,Position=UDim2.fromOffset(16,y),Size=UDim2.new(1,-32,0,h),BackgroundTransparency=1,Font=bold and Enum.Font.GothamBold or Enum.Font.Gotham,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true},frame)
     end
@@ -141,7 +143,8 @@ local function wesshubAccessGate()
     create("UICorner",{CornerRadius=UDim.new(0,6)},keyInput)
     local enter=create("TextButton",{Position=UDim2.fromOffset(16,150),Size=UDim2.new(1,-32,0,36),Text="Entrar",TextColor3=white,Font=Enum.Font.GothamBold,TextSize=15,BackgroundColor3=blue,BorderSizePixel=0,AutoButtonColor=true},frame)
     create("UICorner",{CornerRadius=UDim.new(0,6)},enter)
-    local status=label(initialStatus,193,25,12,muted,false)
+    label("Ao entrar, voce autoriza o registro privado de nick, UserId e sessao.",192,36,12,muted,false)
+    local status=label(initialStatus,234,28,12,muted,false)
     local close=create("TextButton",{Position=UDim2.new(1,-36,0,10),Size=UDim2.fromOffset(26,26),Text="×",Font=Enum.Font.GothamBold,TextSize=20,TextColor3=muted,BackgroundTransparency=1},frame)
     local finished=Instance.new("BindableEvent")
     local busy,done=false,false
@@ -5590,7 +5593,7 @@ local function buildNeverloseBridge()
                 local n=start+i-1; local item=items[n]
                 if item then
                     local revoked=type(item.revoked_at)=="string"
-                    line.Text=(n==index and "> " or "  ")..tostring(item.label)..(revoked and " [Revogada]" or " [Ativa]")
+                    line.Text=(n==index and "> " or "  ")..tostring(item.label)..(revoked and " [Revogada]" or (item.expired==true and " [Vencida]" or " [Ativa]"))
                     line.TextColor3=n==index and Library.Theme.Accent or Library.Theme.TextDisabled
                 else line.Text="-"; line.TextColor3=Library.Theme.TextDisabled end
             end

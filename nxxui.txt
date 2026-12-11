@@ -1182,7 +1182,7 @@ function Library:CreateWindow(cfg)
                     }, { Corner(8) })
 
                     local pop = New("Frame", {
-                        Visible = false, ZIndex = 60, Size = UDim2.fromOffset(180, 214),
+                        Visible = false, ZIndex = 60, Size = UDim2.fromOffset(180, 266),
                         BackgroundColor3 = Theme.FrameInactive, Parent = gui,
                     }, { Corner(4), Stroke() })
                     local popScale = New("UIScale", {Scale=1, Parent=pop})
@@ -1215,10 +1215,37 @@ function Library:CreateWindow(cfg)
                     local aKnob = New("Frame", { ZIndex = 62, Size = UDim2.fromOffset(12, 12), AnchorPoint = Vector2.new(.5, .5),
                         Position = UDim2.new(alpha, 0, .5, 0), BackgroundColor3 = Color3.fromHSV(h, s, v), ThemeIgnore=true, Parent = abar }, { Corner(6) })
 
+                    local hexBox = New("TextBox", {
+                        Name = "ColorHex", ZIndex = 61, Size = UDim2.fromOffset(164, 20), Position = UDim2.fromOffset(8, 212),
+                        BackgroundColor3 = Theme.Button, Text = "", ClearTextOnFocus = false,
+                        Font = Theme.Font, TextSize = Theme.TextSize, TextColor3 = Theme.Text,
+                        TextXAlignment = Enum.TextXAlignment.Center, Parent = pop,
+                    }, { Corner(4), Stroke() })
+                    local function pickerButton(name, x)
+                        local button = New("TextButton", {
+                            Name = name, ZIndex = 61, Size = UDim2.fromOffset(79, 22), Position = UDim2.fromOffset(x, 237),
+                            BackgroundColor3 = Theme.Button, AutoButtonColor = false,
+                            Text = name, Font = Theme.Font, TextSize = Theme.TextSize, TextColor3 = Theme.TextDisabled, Parent = pop,
+                        }, { Corner(4), Stroke() })
+                        button.MouseEnter:Connect(function() Tween(button, .15, {BackgroundColor3 = Theme.ButtonHovered}); button.TextColor3 = Theme.Text end)
+                        button.MouseLeave:Connect(function() Tween(button, .15, {BackgroundColor3 = Theme.Button}); button.TextColor3 = Theme.TextDisabled end)
+                        return button
+                    end
+                    local copyButton = pickerButton("Copy", 8)
+                    local pasteButton = pickerButton("Paste", 93)
+                    local function hexOf(c)
+                        return string.format("#%02X%02X%02X", math.floor(c.R*255+.5), math.floor(c.G*255+.5), math.floor(c.B*255+.5))
+                    end
+                    local function parseHex(text)
+                        local hex = text:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+                        if not hex then return nil end
+                        return Color3.fromRGB(tonumber(hex:sub(1,2),16), tonumber(hex:sub(3,4),16), tonumber(hex:sub(5,6),16))
+                    end
                     local obj = {}
                     local function refresh()
                         local c = Color3.fromHSV(h, s, v)
                         prev.BackgroundColor3 = c
+                        if not hexBox:IsFocused() then hexBox.Text = hexOf(c) end
                         sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
                         svKnob.Position = UDim2.fromScale(s, 1 - v)
                         hueKnob.Position = UDim2.new(h, 0, .5, 0); hueKnob.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
@@ -1228,6 +1255,27 @@ function Library:CreateWindow(cfg)
                     end
                     function obj:Set(c, a) h, s, v = c:ToHSV(); alpha = a or alpha; refresh() end
                     function obj:Get() return Color3.fromHSV(h, s, v), alpha end
+
+                    hexBox.FocusLost:Connect(function()
+                        local c = parseHex(hexBox.Text)
+                        if c and hexOf(c) ~= hexOf(Color3.fromHSV(h,s,v)) then obj:Set(c) end
+                        hexBox.Text = hexOf(Color3.fromHSV(h,s,v))
+                    end)
+                    copyButton.Activated:Connect(function()
+                        local c, a = obj:Get()
+                        Library.ColorClipboard = {color = c, alpha = a}
+                        hexBox.Text = hexOf(c)
+                        if type(setclipboard) == "function" then pcall(setclipboard, hexBox.Text) end
+                        copyButton.Text = "Copied"
+                        task.delay(.8, function() if copyButton.Parent then copyButton.Text = "Copy" end end)
+                    end)
+                    pasteButton.Activated:Connect(function()
+                        local copied = Library.ColorClipboard
+                        if not copied then return end
+                        obj:Set(copied.color, copied.alpha)
+                        pasteButton.Text = "Pasted"
+                        task.delay(.8, function() if pasteButton.Parent then pasteButton.Text = "Paste" end end)
+                    end)
 
                     local mode
                     local function drag(pos)
@@ -1262,8 +1310,8 @@ function Library:CreateWindow(cfg)
                         pop.Visible = true
                         local ap = prev.AbsolutePosition
                         local view = viewport()
-                        popScale.Scale = math.max(.05, math.min(1.10, (view.X-16)/180, (view.Y-16)/214))
-                        placePopup(pop, ap.X + prev.AbsoluteSize.X + 8, ap.Y, 180*popScale.Scale, 214*popScale.Scale)
+                        popScale.Scale = math.max(.05, math.min(1.10, (view.X-16)/180, (view.Y-16)/266))
+                        placePopup(pop, ap.X + prev.AbsoluteSize.X + 8, ap.Y, 180*popScale.Scale, 266*popScale.Scale)
                     end)
                     pop.Destroying:Connect(function()
                         if pointer.drag and pointer.drag.owner == pop then pointer:StopDrag() end
@@ -5274,11 +5322,12 @@ do
         layer.ClipsDescendants=true
         layer.ZIndex=3
         layer.Parent=screenGui
-        local nextUpdate = 0
-        connection=RunService.RenderStepped:Connect(function()
-            local now=os.clock()
-            if now < nextUpdate then return end
-            nextUpdate=now+1/30
+        local interval = 1/60
+        local elapsed = interval
+        connection=RunService.RenderStepped:Connect(function(dt)
+            elapsed = elapsed + dt
+            if elapsed + 1e-6 < interval then return end
+            elapsed = math.max(0, elapsed - math.floor((elapsed + 1e-6)/interval)*interval)
             local ok,err=pcall(render)
             if not ok then stop(); warn("[WessH V3] "..tostring(err)) end
         end)

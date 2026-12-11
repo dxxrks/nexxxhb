@@ -2205,7 +2205,7 @@ local function refreshMapESP(kind, enabled)
         end
         currentObjects = round.ExitObjects
     elseif kind == "Door" then
-        -- Cache de objetos por mapa/revisao; o desenho existente nao muda.
+        -- Cache de objetos por mapa/revisao; contorno nativo sem projecao 2D.
         local doorMap=getCurrentMap()
         if not doorMap then
             round.DoorMap=nil; round.DoorObjects=nil
@@ -2242,56 +2242,58 @@ local function refreshMapESP(kind, enabled)
 
     for object in pairs(present) do
         if kind == "Door" then
+            -- Native, outline-only rendering: no screen projection or per-frame geometry.
             local visual = MapHighlights[object]
             if not visual or not visual.Parent then
                 visual = Instance.new("Folder")
-                visual.Name = "WessHDoorSilhouette"
+                visual.Name = "WessHDoorNativeOutline"
                 visual:SetAttribute("WessHKind", "Door")
-                visual.Parent = overlay
+                visual.Parent = Workspace
                 MapHighlights[object] = visual
             end
-            local groups = {}
+            local boards = {}
             for _, part in ipairs(object:GetDescendants()) do
                 if part:IsA("BasePart") and part.Name == "DoorBoard" then
-                    groups[part.Parent] = true
+                    boards[part] = true
                 end
             end
-            local used = {}
-            for group in pairs(groups) do
-                local record
-                for _, child in ipairs(visual:GetChildren()) do
-                    local ref = child:FindFirstChild("Leaf")
-                    if ref and ref.Value == group then record = child; break end
-                end
-                if not record then
-                    record = Instance.new("Folder")
-                    local ref = Instance.new("ObjectValue")
-                    ref.Name = "Leaf"
-                    ref.Value = group
-                    ref.Parent = record
-                    for i = 1, 8 do
-                        local line = Instance.new("Frame")
-                        line.Name = "Edge" .. i
-                        line.AnchorPoint = Vector2.new(0.5, 0.5)
-                        line.BorderSizePixel = 0
-                        line.ZIndex = 100
-                        line.Visible = false
-                        line.Parent = record
-                    end
-                    local fill = Instance.new("BoxHandleAdornment")
-                    fill.Name = "DoorVolumeFill"
-                    fill.AlwaysOnTop = true
-                    fill.ZIndex = 0
-                    fill.Transparency = 1
-                    fill.Visible = false
-                    fill.Parent = record
-                    record.Parent = visual
-                end
-                used[record] = true
-            end
+            local existing = {}
             for _, child in ipairs(visual:GetChildren()) do
-                if not used[child] then child:Destroy() end
+                if child:IsA("Highlight") and boards[child.Adornee] and not existing[child.Adornee] then
+                    existing[child.Adornee] = child
+                else
+                    child:Destroy()
+                end
             end
+            for board in pairs(boards) do
+                local h = existing[board]
+                if not h then
+                    h = Instance.new("Highlight")
+                    h.Name = "WessHDoorBoardOutline"
+                    h.Adornee = board
+                    h.FillTransparency = 1
+                    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    h.Parent = visual
+                end
+                h.FillTransparency = 1
+                h.OutlineTransparency = ESPConfig.DoorOutlineTransparency
+            end
+            local trigger = object:FindFirstChild("DoorTrigger")
+            local sign = trigger and trigger:FindFirstChild("ActionSign")
+            local function updateDoorColor()
+                if not visual.Parent then return end
+                local opened = sign and sign.Parent and sign:IsA("ValueBase") and sign.Value == 11
+                local color = opened and ESPConfig.DoorOpenOutline or ESPConfig.DoorOutline
+                for _, h in ipairs(visual:GetChildren()) do
+                    if h:IsA("Highlight") then h.OutlineColor = color end
+                end
+            end
+            local oldConnection = round.NativeConnections[object]
+            if oldConnection then oldConnection:Disconnect(); round.NativeConnections[object] = nil end
+            if sign and sign:IsA("ValueBase") then
+                round.NativeConnections[object] = sign:GetPropertyChangedSignal("Value"):Connect(updateDoorColor)
+            end
+            updateDoorColor()
         else
             local highlight = MapHighlights[object]
             if not highlight or not highlight.Parent or not highlight:IsA("Highlight") then
@@ -3852,7 +3854,8 @@ task.spawn(function()
         if not FeatureState.DoorESP then return end
         local name=string.lower(obj.Name)
         if (obj:IsA("Model") and (name=="singledoor" or name=="doubledoor")) or
-            (obj:IsA("BasePart") and obj.Name=="DoorBoard") then
+            (obj:IsA("BasePart") and obj.Name=="DoorBoard") or
+            obj.Name=="DoorTrigger" or obj.Name=="ActionSign" then
             round.DoorObjects=nil
         end
     end
@@ -3965,91 +3968,7 @@ do
     screenGui.Destroying:Connect(function() bloomConnection:Disconnect(); bloom:Destroy() end)
 end
 
--- Project the full oriented leaf volume and draw only its outer convex silhouette.
-do
-    local function cross(a,b,c)
-        return (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X)
-    end
-    local nextUpdate=0
-    local doorRender=RunService.RenderStepped:Connect(function()
-        if not FeatureState.DoorESP then return end
-        local now=os.clock()
-        if now<nextUpdate then return end
-        nextUpdate=now+1/30
-        local camera = Workspace.CurrentCamera
-        if not camera then return end
-        for object, visual in pairs(MapHighlights) do
-            if visual:GetAttribute("WessHKind") == "Door" then
-                local trigger = object:FindFirstChild("DoorTrigger")
-                local sign = trigger and trigger:FindFirstChild("ActionSign")
-                local opened = sign and sign:IsA("ValueBase") and sign.Value == 11
-                for _, record in ipairs(visual:GetChildren()) do
-                    local ref = record:FindFirstChild("Leaf")
-                    local group = ref and ref.Value
-                    local cf, lo, hi, anchor
-                    if group then
-                        for _, board in ipairs(group:GetChildren()) do
-                            if board:IsA("BasePart") and board.Name == "DoorBoard" then
-                                if not cf then cf = board.CFrame; anchor = board end
-                                for x = -1, 1, 2 do for y = -1, 1, 2 do for z = -1, 1, 2 do
-                                    local p = cf:PointToObjectSpace(board.CFrame:PointToWorldSpace(Vector3.new(x*board.Size.X/2,y*board.Size.Y/2,z*board.Size.Z/2)))
-                                    lo = lo and Vector3.new(math.min(lo.X,p.X),math.min(lo.Y,p.Y),math.min(lo.Z,p.Z)) or p
-                                    hi = hi and Vector3.new(math.max(hi.X,p.X),math.max(hi.Y,p.Y),math.max(hi.Z,p.Z)) or p
-                                end end end
-                            end
-                        end
-                    end
-                    local pts = {}
-                    if cf then
-                        for _, x in ipairs({lo.X,hi.X}) do for _, y in ipairs({lo.Y,hi.Y}) do for _, z in ipairs({lo.Z,hi.Z}) do
-                            local p = camera:WorldToViewportPoint(cf:PointToWorldSpace(Vector3.new(x,y,z)))
-                            if p.Z > 0.05 then pts[#pts+1] = Vector2.new(p.X,p.Y) end
-                        end end end
-                    end
-                    local hull = {}
-                    if #pts == 8 then
-                        table.sort(pts,function(a,b) return a.X < b.X or (a.X == b.X and a.Y < b.Y) end)
-                        for _, p in ipairs(pts) do
-                            while #hull >= 2 and cross(hull[#hull-1],hull[#hull],p) <= 0 do table.remove(hull) end
-                            hull[#hull+1] = p
-                        end
-                        local lower = #hull
-                        for i = #pts-1,1,-1 do
-                            local p = pts[i]
-                            while #hull > lower and cross(hull[#hull-1],hull[#hull],p) <= 0 do table.remove(hull) end
-                            hull[#hull+1] = p
-                        end
-                        table.remove(hull)
-                    end
-                    local fill = record:FindFirstChild("DoorVolumeFill")
-                    if fill then
-                        fill.Visible = false
-                        if anchor and lo and hi and #hull >= 3 and ESPConfig.DoorFillTransparency < 1 then
-                            fill.Adornee = anchor
-                            fill.CFrame = CFrame.new((lo + hi) / 2)
-                            fill.Size = hi - lo
-                            fill.Color3 = opened and ESPConfig.DoorOpenFill or ESPConfig.DoorFill
-                            fill.Transparency = ESPConfig.DoorFillTransparency
-                            fill.Visible = true
-                        end
-                    end
-                    for i = 1,8 do
-                        local line = record:FindFirstChild("Edge"..i)
-                        if line then
-                            if #hull >= 3 and i <= #hull then
-                                setLine(line,hull[i],hull[i % #hull + 1],opened and ESPConfig.DoorOpenOutline or ESPConfig.DoorOutline,1.5)
-                                -- Slight overlap closes gaps at the polygon corners.
-                                line.Size = UDim2.fromOffset(line.Size.X.Offset + 0.8, 1.5)
-                                line.BackgroundTransparency = ESPConfig.DoorOutlineTransparency
-                            else line.Visible = false end
-                        end
-                    end
-                end
-            end
-        end
-    end)
-    screenGui.Destroying:Connect(function() doorRender:Disconnect() end)
-end
+-- Door outlines use native Highlights; no RenderStepped connection is needed.
 
 -- Native highlight properties do not need to be rewritten at display FPS.
 do
@@ -5066,13 +4985,10 @@ addPage(11, {
     {type="slider", title="Box Beast Outline Transparency", defaultValue=0,minValue=0,maxValue=100,callback=function(v) ESPConfig.BoxBeastOutlineTransparency=v/100; for plr,h in pairs(BoxHighlights) do if h and h.Parent and plr.Character and plr.Character:FindFirstChild("BeastPowers") then h.OutlineTransparency=v/100 end end end},
     {type="separator"},
     {type="label", title="DOOR ESP COLORS"},
-    {type="colorpicker", title="Door Fill", defaultColor=ESPConfig.DoorFill, getColor=function() return ESPConfig.DoorFill end, callback=function(c) ESPConfig.DoorFill=c; refreshMapESP("Door",FeatureState.DoorESP) end},
-    {type="slider", title="Door Fill Transparency", defaultValue=100,minValue=0,maxValue=100,callback=function(v) ESPConfig.DoorFillTransparency=v/100; refreshMapESP("Door",FeatureState.DoorESP) end},
     {type="colorpicker", title="Door Outline", defaultColor=ESPConfig.DoorOutline, getColor=function() return ESPConfig.DoorOutline end, callback=function(c) ESPConfig.DoorOutline=c; refreshMapESP("Door",FeatureState.DoorESP) end},
     {type="slider", title="Door Outline Transparency", defaultValue=65,minValue=0,maxValue=100,callback=function(v) ESPConfig.DoorOutlineTransparency=v/100; refreshMapESP("Door",FeatureState.DoorESP) end},
     {type="separator"},
     {type="label", title="OPEN DOOR COLORS"},
-    {type="colorpicker", title="Open Door Fill", defaultColor=ESPConfig.DoorOpenFill, getColor=function() return ESPConfig.DoorOpenFill end, callback=function(c) ESPConfig.DoorOpenFill=c; refreshMapESP("Door",FeatureState.DoorESP) end},
     {type="colorpicker", title="Open Door Outline", defaultColor=ESPConfig.DoorOpenOutline, getColor=function() return ESPConfig.DoorOpenOutline end, callback=function(c) ESPConfig.DoorOpenOutline=c; refreshMapESP("Door",FeatureState.DoorESP) end},
     {type="separator"},
     {type="label", title="COMPUTER ESP COLORS"},

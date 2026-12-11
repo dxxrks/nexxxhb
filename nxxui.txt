@@ -2553,33 +2553,83 @@ end
 local AdvancedFeatures = (function()
 local NoFogAtmospheres = {}
 local NoFogConnection = nil
--- Blackfog: neblina preta nativa, sem modificar Sky ou suas texturas.
-local blackFog = {enabled=false, saved=nil, signals={}, queued=false, applying=false, generation=0}
-local fogPreset = {FogColor=Color3.fromRGB(0,0,0), FogStart=25, FogEnd=150}
+-- Blackfog: atmosfera densa e escura, sem alterar Sky, sol ou nuvens.
+local blackFog = {enabled=false, records={}, signals={}, created=nil, queued=false, applying=false, generation=0}
+local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.95, Offset=0, Haze=6, Glare=0}
+local queueBlackFogRefresh
+local function releaseFogRecord(obj, record)
+    blackFog.records[obj]=nil
+    for _,connection in ipairs(record.signals) do connection:Disconnect() end
+    if obj~=blackFog.created then
+        for prop,value in pairs(record.saved) do pcall(function() obj[prop]=value end) end
+    end
+end
 local function applyBlackFog()
     if not blackFog.enabled or blackFog.applying then return end
     blackFog.applying=true
-    -- Atmosphere tem prioridade sobre a neblina classica. Guarde a instancia
-    -- original temporariamente, em vez de destrui-la ou trocar o ceu.
-    for _,obj in ipairs(Lighting:GetChildren()) do
-        if obj:IsA("Atmosphere") then
-            local ok=pcall(function() obj.Parent=nil end)
-            if ok then blackFog.latestAtmosphere=obj end
+    local ok,err=pcall(function()
+        local found=false
+        for _,obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("Atmosphere") and obj~=blackFog.created then found=true end
         end
-    end
-    for prop,value in pairs(fogPreset) do
-        if Lighting[prop]~=value then Lighting[prop]=value end
-    end
+        if found and blackFog.created then
+            local own=blackFog.created
+            local record=blackFog.records[own]
+            if record then releaseFogRecord(own,record) end
+            blackFog.created=nil
+            own:Destroy()
+        end
+        if not found and (not blackFog.created or blackFog.created.Parent~=Lighting) then
+            if blackFog.created then
+                local own=blackFog.created
+                if blackFog.records[own] then releaseFogRecord(own,blackFog.records[own]) end
+                pcall(function() own:Destroy() end)
+            end
+            local own=Instance.new("Atmosphere")
+            own.Name="WessH_BlackFogAtmosphere"
+            for prop,value in pairs(fogPreset) do own[prop]=value end
+            blackFog.created=own
+            own.Parent=Lighting
+        end
+        for obj,record in pairs(blackFog.records) do
+            if obj.Parent~=Lighting then releaseFogRecord(obj,record) end
+        end
+        for _,obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("Atmosphere") then
+                local record=blackFog.records[obj]
+                if not record then
+                    record={saved={},signals={}}
+                    blackFog.records[obj]=record
+                    for property in pairs(fogPreset) do
+                        local prop=property
+                        record.saved[prop]=obj[prop]
+                        table.insert(record.signals,obj:GetPropertyChangedSignal(prop):Connect(function()
+                            if not blackFog.enabled or blackFog.applying or blackFog.records[obj]~=record or obj.Parent~=Lighting then return end
+                            if obj[prop]~=fogPreset[prop] then
+                                record.saved[prop]=obj[prop]
+                                queueBlackFogRefresh()
+                            end
+                        end))
+                    end
+                end
+                for prop,value in pairs(fogPreset) do
+                    if obj[prop]~=value then obj[prop]=value end
+                end
+            end
+        end
+    end)
     blackFog.applying=false
+    if not ok then error(err,0) end
 end
-local function queueBlackFogRefresh()
+queueBlackFogRefresh=function()
     if not blackFog.enabled or blackFog.applying or blackFog.queued then return end
     blackFog.queued=true
     local generation=blackFog.generation
     task.defer(function()
         if generation~=blackFog.generation then return end
         blackFog.queued=false
-        applyBlackFog()
+        local ok,err=pcall(applyBlackFog)
+        if not ok then warn("[WessH Blackfog] "..tostring(err)) end
     end)
 end
 local function setBlackFog(enabled)
@@ -2590,34 +2640,20 @@ local function setBlackFog(enabled)
     blackFog.generation=blackFog.generation+1
     blackFog.queued=false
     if enabled then
-        blackFog.saved={FogColor=Lighting.FogColor,FogStart=Lighting.FogStart,FogEnd=Lighting.FogEnd}
         table.insert(blackFog.signals,Lighting.ChildAdded:Connect(function(obj)
             if obj:IsA("Atmosphere") then queueBlackFogRefresh() end
         end))
-        for property in pairs(fogPreset) do
-            local prop=property
-            table.insert(blackFog.signals,Lighting:GetPropertyChangedSignal(prop):Connect(function()
-                if blackFog.enabled and not blackFog.applying and Lighting[prop]~=fogPreset[prop] then
-                    blackFog.saved[prop]=Lighting[prop]
-                    queueBlackFogRefresh()
-                end
-            end))
-        end
+        table.insert(blackFog.signals,Lighting.ChildRemoved:Connect(function(obj)
+            if obj:IsA("Atmosphere") then queueBlackFogRefresh() end
+        end))
         applyBlackFog()
     else
         for _,connection in ipairs(blackFog.signals) do connection:Disconnect() end
         table.clear(blackFog.signals)
-        if blackFog.saved then
-            for prop,value in pairs(blackFog.saved) do Lighting[prop]=value end
-            blackFog.saved=nil
-        end
-        -- Nao sobrescreve uma Atmosphere que o mapa tenha acabado de adicionar.
-        local hasAtmosphere=Lighting:FindFirstChildOfClass("Atmosphere")~=nil
-        if not hasAtmosphere then
-            local obj=blackFog.latestAtmosphere
-            if obj and obj.Parent==nil then pcall(function() obj.Parent=Lighting end) end
-        end
-        blackFog.latestAtmosphere=nil
+        for obj,record in pairs(blackFog.records) do releaseFogRecord(obj,record) end
+        local own=blackFog.created
+        blackFog.created=nil
+        if own then pcall(function() own:Destroy() end) end
         blackFog.applying=false
     end
 end
@@ -2679,6 +2715,7 @@ local function applyAntiLagObject(obj)
         if not AntiLagSaved[obj] then AntiLagSaved[obj]={Enabled=obj.Enabled} end
         obj.Enabled=false
     elseif obj:IsA("PostEffect") then
+        if obj.Name=="WessH_GammaCalibration" then return end
         if not AntiLagLightingSaved[obj] then AntiLagLightingSaved[obj]={Enabled=obj.Enabled} end
         obj.Enabled=false
     end
@@ -2693,7 +2730,7 @@ local function setAntiLag(enabled)
             terrain.WaterWaveSize=0; terrain.WaterWaveSpeed=0; terrain.WaterReflectance=0; terrain.WaterTransparency=1
         end
         AntiLagGlobalShadowsSaved=Lighting.GlobalShadows
-        AntiLagFogSaved={FogStart=blackFog.enabled and blackFog.saved.FogStart or Lighting.FogStart,FogEnd=blackFog.enabled and blackFog.saved.FogEnd or Lighting.FogEnd}
+        AntiLagFogSaved={FogStart=Lighting.FogStart,FogEnd=Lighting.FogEnd}
         Lighting.GlobalShadows=false; Lighting.FogStart=9e9; Lighting.FogEnd=9e9
         pcall(function() AntiLagQualitySaved=settings().Rendering.QualityLevel; settings().Rendering.QualityLevel=Enum.QualityLevel.Level01 end)
         for _,obj in ipairs(Workspace:GetDescendants()) do applyAntiLagObject(obj) end
@@ -4501,13 +4538,13 @@ addPage(15, {
     {type="slider", title="FOV", description="Ajusta o campo de visão da câmera local.", defaultValue=70,minValue=40,maxValue=120,callback=function(v) if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=v end end},
     {type="invoke", title="Reset FOV", callback=function() if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=70 end end},
     {type="toggle", title="Nofog", description="Remove fog e Atmosphere localmente; restaura os valores ao desligar.", callback=AdvancedFeatures.setNoFog},
-    {type="toggle", title="Blackfog", description="Neblina preta nativa, sem trocar as texturas do ceu.", isOn=true, callback=AdvancedFeatures.setBlackFog},
+    {type="toggle", title="Blackfog", description="Atmosfera preta intensa, sem alterar as texturas do ceu.", isOn=true, callback=AdvancedFeatures.setBlackFog},
     {type="toggle", title="Nolight", description="Desativa luzes e beams do mapa localmente; restaura ao desligar.", callback=AdvancedFeatures.setNoLight},
 })
 
 
 do
--- Color Calibrator: valores visiveis iguais a referencia, conversao aproximada
+-- Color Calibrator: controles de intensidade ampliada, conversao aproximada
 -- para ColorCorrectionEffect. Hue Filter e uma tonalizacao, nao rotacao HSL.
 local defaults={contrast=100,brightness=67,saturation=123,hue=0,opacity=100}
 local calibration={enabled=false,contrast=100,brightness=67,saturation=123,hue=0,opacity=100}
@@ -4523,11 +4560,11 @@ local white=Color3.new(1,1,1)
 local function applyCalibration()
     if not calibration.enabled then return end
     local alpha=calibration.opacity/100
-    -- Escalas conservadoras: preservam pretos e evitam estourar os claros.
-    correction.Contrast=((calibration.contrast-50)/100)*0.30*alpha
-    correction.Brightness=(calibration.brightness/100)*0.10*alpha
-    correction.Saturation=(calibration.saturation/100-1)*alpha
-    local strength=math.min(math.abs(calibration.hue)/30,1)*0.35
+    -- Intensidade ampliada; opacity continua sendo o controle mestre do efeito.
+    correction.Contrast=math.clamp(((calibration.contrast-50)/100)*1.8,-1,2.7)*alpha
+    correction.Brightness=(calibration.brightness/100)*0.5*alpha
+    correction.Saturation=math.clamp((calibration.saturation/100-1)*4,-1,8)*alpha
+    local strength=math.min(math.abs(calibration.hue)/30,1)*0.95
     local tint=Color3.fromHSV((calibration.hue%360)/360,strength,1)
     correction.TintColor=white:Lerp(tint,alpha)
     correction.Enabled=alpha>0
@@ -4550,6 +4587,7 @@ local function resetCalibration()
     State.Values["2:Hue Filter"]=defaults.hue
     State.Values["2:Filter Opacity"]=defaults.opacity
     applyCalibration()
+    if State.SyncControls then State.SyncControls() end
 end
 screenGui.Destroying:Connect(function()
     setCalibrationEnabled(false)
@@ -4559,12 +4597,12 @@ end)
 addPage(2, {
     {type="label", title="COLOR CALIBRATOR"},
     {type="toggle", id="Gama ativada", title="Enable Calibrator", description="Ativa o filtro de cores. Inicia desligado.", isOn=false, callback=setCalibrationEnabled},
-    {type="slider", title="Contrast", defaultValue=100,minValue=0,maxValue=100,callback=function(v) adjust("contrast",v,0,100) end},
+    {type="slider", title="Contrast", defaultValue=100,minValue=0,maxValue=200,callback=function(v) adjust("contrast",v,0,200) end},
     {type="slider", title="Brightness", defaultValue=67,minValue=-100,maxValue=100,callback=function(v) adjust("brightness",v,-100,100) end},
-    {type="slider", title="Saturation", defaultValue=123,minValue=0,maxValue=220,callback=function(v) adjust("saturation",v,0,220) end},
+    {type="slider", title="Saturation", defaultValue=123,minValue=0,maxValue=300,callback=function(v) adjust("saturation",v,0,300) end},
     {type="slider", title="Hue Filter", description="Tonalizacao aproximada (0 = neutro).", defaultValue=0,minValue=-180,maxValue=180,callback=function(v) adjust("hue",v,-180,180) end},
     {type="slider", title="Filter Opacity", defaultValue=100,minValue=0,maxValue=100,callback=function(v) adjust("opacity",v,0,100) end},
-    {type="invoke", title="Reset Calibrator", description="Restaura os valores do print, sem alterar o estado do toggle.", callback=resetCalibration},
+    {type="invoke", title="Reset Calibrator", description="Restaura os valores padrao, sem alterar o estado do toggle.", callback=resetCalibration},
     {type="separator"},
     {type="toggle", title="Status HUD", description="Mostra GameStatus e HP local.", callback=function(v) statusLabel.Visible=v; if v then updateStatusHUD() end end},
     {type="toggle", title="Sound Booster", description="Aumenta o volume local dos sons; restaura ao desligar.", callback=function(v) FeatureState.SoundBoost=v; applySoundBoost(v) end},

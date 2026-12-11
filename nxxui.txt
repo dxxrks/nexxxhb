@@ -2100,7 +2100,7 @@ local function getDoorLeafParts(doorModel)
 end
 
 -- Cache vinculado a uma partida, independente dos estados dos toggles.
-State.ObjectRound = {Map=nil, Revision=0, ReadyAt=math.huge, ExitObjects=nil, NativeObjects={}, NativeRevision=-1, NativeConnections={}}
+State.ObjectRound = {Map=nil, Revision=0, ReadyAt=math.huge, ExitObjects=nil, NativeObjects={}, NativeRevision=-1, NativeConnections={}, DoorMap=nil, DoorRevision=-1, DoorObjects=nil}
 
 local function findMapObjects(kind, mapOverride)
     local map = mapOverride or getCurrentMap()
@@ -2204,6 +2204,20 @@ local function refreshMapESP(kind, enabled)
             round.ExitObjects = findMapObjects(kind, round.Map)
         end
         currentObjects = round.ExitObjects
+    elseif kind == "Door" then
+        -- Cache de objetos por mapa/revisao; o desenho existente nao muda.
+        local doorMap=getCurrentMap()
+        if not doorMap then
+            round.DoorMap=nil; round.DoorObjects=nil
+            clearMapHighlights("Door")
+            return
+        end
+        if round.DoorMap~=doorMap or round.DoorRevision~=round.Revision or not round.DoorObjects then
+            round.DoorMap=doorMap
+            round.DoorRevision=round.Revision
+            round.DoorObjects=findMapObjects(kind,doorMap)
+        end
+        currentObjects=round.DoorObjects
     else
         currentObjects = findMapObjects(kind)
     end
@@ -2555,7 +2569,7 @@ local NoFogAtmospheres = {}
 local NoFogConnection = nil
 -- Blackfog: atmosfera densa e escura, sem alterar Sky, sol ou nuvens.
 local blackFog = {enabled=false, records={}, signals={}, created=nil, queued=false, applying=false, generation=0}
-local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.45, Offset=0, Haze=6, Glare=0}
+local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.75, Offset=0, Haze=6, Glare=0}
 local queueBlackFogRefresh
 local function releaseFogRecord(obj, record)
     blackFog.records[obj]=nil
@@ -2892,7 +2906,7 @@ end
         setNoFog = toggleNoFog,
         setBlackFog = toggleBlackFog,
         setBlackFogDensity = function(v)
-            local percent=math.clamp(math.floor((tonumber(v) or 45)+0.5),0,100)
+            local percent=math.clamp(math.floor((tonumber(v) or 75)+0.5),0,100)
             State.Values["15:Blackfog Density"]=percent
             local density=percent/100
             if fogPreset.Density==density then return end
@@ -3828,6 +3842,20 @@ task.spawn(function()
     local round = State.ObjectRound
     local lastMap, lastExitRevision, lastExitFlag, lastNativeRevision, lastPCFlag, lastTubeFlag
     local activeValue, mapValue, activeConnection, mapConnection
+    local doorWatchMap, doorAdded, doorRemoved
+    local function disconnectDoorWatch()
+        if doorAdded then doorAdded:Disconnect(); doorAdded=nil end
+        if doorRemoved then doorRemoved:Disconnect(); doorRemoved=nil end
+        doorWatchMap=nil
+    end
+    local function invalidateDoors(obj)
+        if not FeatureState.DoorESP then return end
+        local name=string.lower(obj.Name)
+        if (obj:IsA("Model") and (name=="singledoor" or name=="doubledoor")) or
+            (obj:IsA("BasePart") and obj.Name=="DoorBoard") then
+            round.DoorObjects=nil
+        end
+    end
     local function syncRound()
         local active = ReplicatedStorage:FindFirstChild("IsGameActive")
         local map = getCurrentMap()
@@ -3849,7 +3877,9 @@ task.spawn(function()
     end
     screenGui.Destroying:Connect(function()
         disconnect()
+        disconnectDoorWatch()
         round.Map=nil; round.Revision = round.Revision + 1; round.ExitObjects=nil
+        round.DoorMap=nil; round.DoorObjects=nil
         clearMapHighlights()
     end)
     while screenGui.Parent do
@@ -3866,10 +3896,25 @@ task.spawn(function()
         local map = getCurrentMap()
         if map ~= lastMap then
             clearMapHighlights("Door")
+            round.DoorMap=nil; round.DoorObjects=nil
             lastMap = map
         end
-        -- Portas continuam dinamicas; PCs, capsulas e saidas nao sao revarridos.
-        if FeatureState.DoorESP then refreshMapESP("Door", true) end
+        -- Descobre portas uma vez por mapa/revisao, como os objetos nativos.
+        -- Alteracoes estruturais invalidam a lista; o contorno continua dinamico.
+        local wantedDoorMap=FeatureState.DoorESP and map or nil
+        if doorWatchMap~=wantedDoorMap then
+            disconnectDoorWatch()
+            round.DoorObjects=nil
+            if wantedDoorMap then
+                doorWatchMap=wantedDoorMap
+                doorAdded=doorWatchMap.DescendantAdded:Connect(invalidateDoors)
+                doorRemoved=doorWatchMap.DescendantRemoving:Connect(invalidateDoors)
+            end
+        end
+        if FeatureState.DoorESP and map and
+            (not round.DoorObjects or round.DoorMap~=map or round.DoorRevision~=round.Revision) then
+            refreshMapESP("Door", true)
+        end
         if not round.Map or os.clock() >= round.ReadyAt then
             if lastNativeRevision ~= round.Revision or lastPCFlag ~= FeatureState.PCESP or lastTubeFlag ~= FeatureState.TubeESP then
                 lastNativeRevision, lastPCFlag, lastTubeFlag = round.Revision, FeatureState.PCESP, FeatureState.TubeESP
@@ -3884,6 +3929,7 @@ task.spawn(function()
         task.wait(0.35)
     end
     disconnect()
+    disconnectDoorWatch()
 end)
 
 -- ESP | Efeito luminoso experimental apenas nos outlines dos jogadores.
@@ -4547,7 +4593,7 @@ addPage(15, {
     {type="invoke", title="Reset FOV", callback=function() if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=70 end end},
     {type="toggle", title="Nofog", description="Remove fog e Atmosphere localmente; restaura os valores ao desligar.", callback=AdvancedFeatures.setNoFog},
     {type="toggle", title="Blackfog", description="Atmosfera preta, sem alterar as texturas do ceu.", isOn=true, callback=AdvancedFeatures.setBlackFog},
-    {type="slider", title="Blackfog Density", description="Densidade da atmosfera preta (0 a 100).", defaultValue=45,minValue=0,maxValue=100,callback=AdvancedFeatures.setBlackFogDensity},
+    {type="slider", title="Blackfog Density", description="Densidade da atmosfera preta (0 a 100).", defaultValue=75,minValue=0,maxValue=100,callback=AdvancedFeatures.setBlackFogDensity},
     {type="toggle", title="Nolight", description="Desativa luzes e beams do mapa localmente; restaura ao desligar.", callback=AdvancedFeatures.setNoLight},
 })
 
@@ -4555,8 +4601,8 @@ addPage(15, {
 do
 -- Color Calibrator: controles de intensidade ampliada, conversao aproximada
 -- para ColorCorrectionEffect. Hue Filter e uma tonalizacao, nao rotacao HSL.
-local defaults={contrast=100,brightness=67,saturation=123,hue=0,opacity=100}
-local calibration={enabled=false,contrast=100,brightness=67,saturation=123,hue=0,opacity=100}
+local defaults={contrast=88,brightness=100,saturation=123,hue=0,opacity=100}
+local calibration={enabled=false,contrast=88,brightness=100,saturation=123,hue=0,opacity=100}
 local correction=Lighting:FindFirstChild("WessH_GammaCalibration")
 if not correction or not correction:IsA("ColorCorrectionEffect") then
     correction=Instance.new("ColorCorrectionEffect")
@@ -4606,8 +4652,8 @@ end)
 addPage(2, {
     {type="label", title="COLOR CALIBRATOR"},
     {type="toggle", id="Gama ativada", title="Enable Calibrator", description="Ativa o filtro de cores. Inicia desligado.", isOn=false, callback=setCalibrationEnabled},
-    {type="slider", title="Contrast", defaultValue=100,minValue=0,maxValue=200,callback=function(v) adjust("contrast",v,0,200) end},
-    {type="slider", title="Brightness", defaultValue=67,minValue=-100,maxValue=100,callback=function(v) adjust("brightness",v,-100,100) end},
+    {type="slider", title="Contrast", defaultValue=88,minValue=0,maxValue=200,callback=function(v) adjust("contrast",v,0,200) end},
+    {type="slider", title="Brightness", defaultValue=100,minValue=-100,maxValue=100,callback=function(v) adjust("brightness",v,-100,100) end},
     {type="slider", title="Saturation", defaultValue=123,minValue=0,maxValue=300,callback=function(v) adjust("saturation",v,0,300) end},
     {type="slider", title="Hue Filter", description="Tonalizacao aproximada (0 = neutro).", defaultValue=0,minValue=-180,maxValue=180,callback=function(v) adjust("hue",v,-180,180) end},
     {type="slider", title="Filter Opacity", defaultValue=100,minValue=0,maxValue=100,callback=function(v) adjust("opacity",v,0,100) end},

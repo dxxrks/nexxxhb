@@ -2553,12 +2553,12 @@ end
 local AdvancedFeatures = (function()
 local NoFogAtmospheres = {}
 local NoFogConnection = nil
--- Blackfog atmosferico: preserva o Sky original (sol, nuvens e seis faces).
--- Valores de referencia estetica; nao sao parametros extraidos do NexVoid.
-local blackFog = {enabled=false, target=nil, created=nil, saved={}, signals={}, lightingSignals={}, queued=false}
+-- Blackfog: ceu nativo e horizonte escuro, sem densidade de neblina.
+local blackFog = {enabled=false, target=nil, created=nil, saved={}, signals={}, lightingSignals={}, queued=false,
+    skyTarget=nil, skyCreated=nil, skySaved={}, skySignals={}, legacy=nil}
 local fogPreset = {
-    Color=Color3.fromRGB(35, 99, 150), Decay=Color3.fromRGB(0, 0, 0),
-    Haze=3.0, Glare=0.25, Offset=0.12, Density=0.30,
+    Color=Color3.fromRGB(0,0,0), Decay=Color3.fromRGB(0,0,0),
+    Haze=2.3, Glare=0, Offset=0, Density=0,
 }
 local function disconnectFogSignals(list)
     for _, connection in ipairs(list) do connection:Disconnect() end
@@ -2572,8 +2572,54 @@ local function releaseFogTarget()
         for property, value in pairs(saved) do pcall(function() obj[property]=value end) end
     end
 end
+local function releaseSkyTarget()
+    disconnectFogSignals(blackFog.skySignals)
+    local obj,saved=blackFog.skyTarget,blackFog.skySaved
+    blackFog.skyTarget=nil; blackFog.skySaved={}
+    if obj and obj~=blackFog.skyCreated then
+        for property,value in pairs(saved) do pcall(function() obj[property]=value end) end
+    end
+end
+local function refreshDefaultSky()
+    local target
+    for _,obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("Sky") and obj~=blackFog.skyCreated then target=obj; break end
+    end
+    if target and blackFog.skyCreated then
+        releaseSkyTarget()
+        local old=blackFog.skyCreated; blackFog.skyCreated=nil; old:Destroy()
+    elseif not target then
+        if not blackFog.skyCreated or blackFog.skyCreated.Parent~=Lighting then
+            if blackFog.skyCreated then blackFog.skyCreated:Destroy() end
+            local sky=Instance.new("Sky")
+            sky.Name="WessH_DefaultSky"; blackFog.skyCreated=sky; sky.Parent=Lighting
+        end
+        target=blackFog.skyCreated
+    end
+    if target==blackFog.skyTarget then return end
+    releaseSkyTarget()
+    blackFog.skyTarget=target
+    local defaults=Instance.new("Sky")
+    for _,property in ipairs({"SkyboxBk","SkyboxDn","SkyboxFt","SkyboxLf","SkyboxRt","SkyboxUp","SunTextureId","MoonTextureId","SunAngularSize","MoonAngularSize","StarCount","CelestialBodiesShown","SkyboxOrientation"}) do
+        local prop=property
+        local ok,desired=pcall(function() return defaults[prop] end)
+        if ok then
+            pcall(function()
+                blackFog.skySaved[prop]=target[prop]
+                if target[prop]~=desired then target[prop]=desired end
+                table.insert(blackFog.skySignals,target:GetPropertyChangedSignal(prop):Connect(function()
+                    if blackFog.enabled and blackFog.skyTarget==target and target.Parent==Lighting and target[prop]~=desired then
+                        blackFog.skySaved[prop]=target[prop]; target[prop]=desired
+                    end
+                end))
+            end)
+        end
+    end
+    defaults:Destroy()
+end
 local function refreshBlackFog()
     if not blackFog.enabled then return end
+    refreshDefaultSky()
     local target
     for _, obj in ipairs(Lighting:GetChildren()) do
         if obj:IsA("Atmosphere") and obj ~= blackFog.created then target=obj; break end
@@ -2588,7 +2634,7 @@ local function refreshBlackFog()
             if blackFog.created then blackFog.created:Destroy() end
             local atmosphere=Instance.new("Atmosphere")
             atmosphere.Name="WessH_BlackFogAtmosphere"
-            atmosphere.Density=0.35
+            for prop,value in pairs(fogPreset) do atmosphere[prop]=value end
             blackFog.created=atmosphere
             atmosphere.Parent=Lighting
         end
@@ -2597,23 +2643,20 @@ local function refreshBlackFog()
     if target==blackFog.target then return end
     releaseFogTarget()
     blackFog.target=target
-    -- Nao reduz a densidade original: aplica um piso estetico ao horizonte.
     for property, value in pairs(fogPreset) do
-        local prop, preset=property,value
+        local prop, desired=property,value
         blackFog.saved[prop]=target[prop]
-        local desired=prop=="Density" and math.max(blackFog.saved[prop],preset) or preset
         if target[prop]~=desired then target[prop]=desired end
         table.insert(blackFog.signals,target:GetPropertyChangedSignal(prop):Connect(function()
             if blackFog.enabled and blackFog.target==target and target.Parent==Lighting and target[prop]~=desired then
                 blackFog.saved[prop]=target[prop]
-                desired=prop=="Density" and math.max(blackFog.saved[prop],preset) or preset
-                if target[prop]~=desired then target[prop]=desired end
+                target[prop]=desired
             end
         end))
     end
 end
 local function queueBlackFogRefresh(obj)
-    if not obj:IsA("Atmosphere") or not blackFog.enabled or blackFog.queued then return end
+    if (not obj:IsA("Atmosphere") and not obj:IsA("Sky")) or not blackFog.enabled or blackFog.queued then return end
     blackFog.queued=true
     task.defer(function()
         blackFog.queued=false
@@ -2626,13 +2669,20 @@ local function setBlackFog(enabled)
     if blackFog.enabled==enabled then return end
     blackFog.enabled=enabled
     if enabled then
+        blackFog.legacy={FogStart=Lighting.FogStart,FogEnd=Lighting.FogEnd}
+        Lighting.FogStart=0; Lighting.FogEnd=1000000
         table.insert(blackFog.lightingSignals,Lighting.ChildAdded:Connect(queueBlackFogRefresh))
         table.insert(blackFog.lightingSignals,Lighting.ChildRemoved:Connect(queueBlackFogRefresh))
         refreshBlackFog()
     else
         disconnectFogSignals(blackFog.lightingSignals)
-        releaseFogTarget()
+        releaseFogTarget(); releaseSkyTarget()
         if blackFog.created then blackFog.created:Destroy(); blackFog.created=nil end
+        if blackFog.skyCreated then blackFog.skyCreated:Destroy(); blackFog.skyCreated=nil end
+        if blackFog.legacy then
+            for prop,value in pairs(blackFog.legacy) do Lighting[prop]=value end
+            blackFog.legacy=nil
+        end
     end
 end
 local function suppressAtmosphere(atmosphere)
@@ -4515,7 +4565,7 @@ addPage(15, {
     {type="slider", title="FOV", description="Ajusta o campo de visão da câmera local.", defaultValue=70,minValue=40,maxValue=120,callback=function(v) if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=v end end},
     {type="invoke", title="Reset FOV", callback=function() if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=70 end end},
     {type="toggle", title="Nofog", description="Remove fog e Atmosphere localmente; restaura os valores ao desligar.", callback=AdvancedFeatures.setNoFog},
-    {type="toggle", title="Blackfog", description="Neblina atmosferica azul com horizonte escuro; preserva sol e nuvens do mapa.", isOn=true, callback=AdvancedFeatures.setBlackFog},
+    {type="toggle", title="Blackfog", description="Ceu padrao do Roblox, horizonte escuro e densidade de neblina zero.", isOn=true, callback=AdvancedFeatures.setBlackFog},
     {type="toggle", title="Nolight", description="Desativa luzes e beams do mapa localmente; restaura ao desligar.", callback=AdvancedFeatures.setNoLight},
 })
 

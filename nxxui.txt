@@ -2555,7 +2555,7 @@ local NoFogAtmospheres = {}
 local NoFogConnection = nil
 -- Blackfog: atmosfera densa e escura, sem alterar Sky, sol ou nuvens.
 local blackFog = {enabled=false, records={}, signals={}, created=nil, queued=false, applying=false, generation=0}
-local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.95, Offset=0, Haze=6, Glare=0}
+local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.45, Offset=0, Haze=6, Glare=0}
 local queueBlackFogRefresh
 local function releaseFogRecord(obj, record)
     blackFog.records[obj]=nil
@@ -2891,6 +2891,14 @@ end
     return {
         setNoFog = toggleNoFog,
         setBlackFog = toggleBlackFog,
+        setBlackFogDensity = function(v)
+            local percent=math.clamp(math.floor((tonumber(v) or 45)+0.5),0,100)
+            State.Values["15:Blackfog Density"]=percent
+            local density=percent/100
+            if fogPreset.Density==density then return end
+            fogPreset.Density=density
+            queueBlackFogRefresh()
+        end,
         setAntiLag = setAntiLag,
         setNoLight = setNoLight,
         setFPSCap = setFPSCap,
@@ -4538,7 +4546,8 @@ addPage(15, {
     {type="slider", title="FOV", description="Ajusta o campo de visão da câmera local.", defaultValue=70,minValue=40,maxValue=120,callback=function(v) if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=v end end},
     {type="invoke", title="Reset FOV", callback=function() if Workspace.CurrentCamera then Workspace.CurrentCamera.FieldOfView=70 end end},
     {type="toggle", title="Nofog", description="Remove fog e Atmosphere localmente; restaura os valores ao desligar.", callback=AdvancedFeatures.setNoFog},
-    {type="toggle", title="Blackfog", description="Atmosfera preta intensa, sem alterar as texturas do ceu.", isOn=true, callback=AdvancedFeatures.setBlackFog},
+    {type="toggle", title="Blackfog", description="Atmosfera preta, sem alterar as texturas do ceu.", isOn=true, callback=AdvancedFeatures.setBlackFog},
+    {type="slider", title="Blackfog Density", description="Densidade da atmosfera preta (0 a 100).", defaultValue=45,minValue=0,maxValue=100,callback=AdvancedFeatures.setBlackFogDensity},
     {type="toggle", title="Nolight", description="Desativa luzes e beams do mapa localmente; restaura ao desligar.", callback=AdvancedFeatures.setNoLight},
 })
 
@@ -4741,7 +4750,7 @@ local function loadConfig(name, defaults)
             end
         end
         local savedUI=table.clone(cfg.ui or {})
-        for _,key in ipairs({"2:Contrast","2:Brightness","2:Saturation","2:Hue Filter","2:Filter Opacity"}) do
+        for _,key in ipairs({"2:Contrast","2:Brightness","2:Saturation","2:Hue Filter","2:Filter Opacity","15:Blackfog Density"}) do
             if savedUI[key]==nil and defs[key] then savedUI[key]=defs[key].defaultValue end
         end
         for key,value in pairs(savedUI) do
@@ -5290,7 +5299,7 @@ do
     addPage(6,take(6,function(d) return not progress(d) and d.title~="Passos + Som do Pulo" end))
     addPage(23,take(15,titles("Antilag","Remove Bushes","FPS Cap Value","Set FPS Cap")))
     addPage(24,append(take(15,titles("Thirdp","FOV","Reset FOV","Shift Lock PC","Shift Lock Mobile")),old[3]))
-    addPage(25,append(take(15,titles("Nofog","Blackfog","Nolight")),take(2,titles("Global Shadows"))))
+    addPage(25,append(take(15,titles("Nofog","Blackfog","Blackfog Density","Nolight")),take(2,titles("Global Shadows"))))
     addPage(26,append(take(6,titles("Passos + Som do Pulo")),take(2,titles("Sound Booster"))))
     addPage(27,take(1,function(d) return d.type~="page" end))
     addPage(2,take(2,titles("Enable Calibrator","Contrast","Brightness","Saturation","Hue Filter","Filter Opacity","Reset Calibrator")))

@@ -1378,6 +1378,22 @@ function Library:CreateWindow(cfg)
                     r.BackgroundColor3 = Theme.Border; r.BackgroundTransparency = 0.94; r.BorderSizePixel = 0
                 end
 
+                -- Static visual header; no event connections or update loops.
+                function G:AddSection(title, description, image)
+                    local r = row(32)
+                    New("Frame", {Size=UDim2.new(1,0,0,1), BackgroundColor3=Theme.Border,
+                        BackgroundTransparency=0.72, BorderSizePixel=0, Parent=r})
+                    local x = image and 18 or 0
+                    if image then
+                        Icon(image, 12, Theme.Accent, {Position=UDim2.fromOffset(0,5), Parent=r})
+                    end
+                    Label({Text=title, TextSize=13, Position=UDim2.fromOffset(x,3),
+                        Size=UDim2.new(1,-x,0,16), TextTruncate=Enum.TextTruncate.AtEnd, Parent=r})
+                    Label({Text=description, TextSize=10, TextColor3=Theme.TextDisabled,
+                        Position=UDim2.fromOffset(x,19), Size=UDim2.new(1,-x,0,12),
+                        TextTruncate=Enum.TextTruncate.AtEnd, Parent=r})
+                end
+
                 function G:AddLabel(text)
                     local r = row(18)
                     return Label({ Text = text, TextColor3 = Theme.TextDisabled, Size = UDim2.fromScale(1, 1), Parent = r })
@@ -5901,6 +5917,81 @@ local function buildNeverloseBridge()
         end
         restoreCustomizations(entries,"Todas as customizacoes restauradas.")
     end
+    -- Presentation-only sections. Keep the original page/index for every control,
+    -- so saved profiles, defaults, callbacks and reset handling remain unchanged.
+    local function prefix(t,p) return t:sub(1,#p)==p end
+    local function section(title,desc,icon,test)
+        return {title=title,desc=desc,icon=icon,test=test}
+    end
+    local function named(p,title,desc,icon)
+        return section(title,desc,icon,function(t) return prefix(t,p) end)
+    end
+    local function any() return true end
+    local function contains(t,p) return t:find(p,1,true)~=nil end
+    local roles={
+        named("Survivor ","Survivor","Cores e transparencia.",icons.user),
+        named("Beast ","Beast","Cores e transparencia.",icons.ghost),
+        section("Geral","Opcoes de exibicao.",icons.pallet,any),
+    }
+    local function appearance()
+        return {
+            section("Outline","Cor e transparencia do contorno.",icons.crosshairs,function(t) return contains(t,"Outline") end),
+            section("Fill","Cor e transparencia interna.",icons.pallet,any),
+        }
+    end
+    local function progressAppearance()
+        return {
+            section("Dimensoes","Largura e altura da barra.",icons.code,function(t) return prefix(t,"Bar ") end),
+            section("Texto","Tamanho e cor dos textos.",icons.feather,function(t) return contains(t,"Text") end),
+            section("Cores da barra","Preenchimento e fundo.",icons.pallet,any),
+        }
+    end
+    local sections={
+        [11]=roles, [18]=roles,
+        [34]={named("Box Survivor ","Survivor","Aparencia do contorno.",icons.user),named("Box Beast ","Beast","Aparencia do contorno.",icons.ghost)},
+        [19]={named("Door ","Door","Cores e transparencia.",icons.crosshairs),named("Open Door ","Open Door","Cores da porta aberta.",icons.pallet)},
+        [31]=appearance(),[32]=appearance(),[33]=appearance(),
+        [9]={
+            section("Getup","Texto, cores e ajustes.",icons.feather,function(t) return contains(t,"Getup") end),
+            named("Health ","Health","Texto, cores e exibicao.",icons.user),
+            named("Walkspeed ","Walkspeed","Tamanho e cores do texto.",icons.feather),
+            named("Headstart ","Headstart","Tamanho e cor do texto.",icons.feather),
+        },
+        [17]={named("Above ","Above Beast","Texto acima do personagem.",icons.user),section("Runner Bar","Dimensoes, texto e cores.",icons.feather,any)},
+        [12]=progressAppearance(),[13]=progressAppearance(),[30]=progressAppearance(),
+        [21]={section("Exibicao","Informacoes mostradas nas barras.",icons.feather,any)},
+        [27]={
+            section("Interface","Tema, bordas e opacidade.",icons.pallet,function(t) return contains(t,"RGB") or contains(t,"Cor da") or contains(t,"Opacidade") end),
+            section("Animacoes","Velocidade das transicoes.",icons.feather,function(t) return contains(t,"anima") end),
+            section("Controles","Tecla de abrir e fechar.",icons.mouse,any),
+        },
+        [2]={
+            section("Calibracao","Ativacao e ajustes de imagem.",icons.pallet,function(t) return t=="Enable Calibrator" or t=="Contrast" or t=="Brightness" or t=="Saturation" end),
+            section("Filtro","Tonalidade e intensidade.",icons.crosshairs,any),
+        },
+        [16]={
+            section("Meu visual","Aparencia local do perfil.",icons.user,function(t) return not contains(t,"jogador") end),
+            section("Outro jogador","Aparencia apenas nesta tela.",icons.ghost,any),
+        },
+    }
+    local function presentation(number,items)
+        local specs=sections[number]
+        if not specs then return nil end
+        local blocks={}
+        for i, spec in ipairs(specs) do blocks[i]={spec=spec,items={}} end
+        local fallback={spec=section("Outros ajustes","Opcoes adicionais.",icons.code,any),items={}}
+        for i,d in ipairs(items) do
+            if d.type~="page" and d.type~="label" and d.type~="separator" then
+                local target=fallback
+                for _,block in ipairs(blocks) do
+                    if block.spec.test(d.title or "") then target=block; break end
+                end
+                table.insert(target.items,{index=i,def=d})
+            end
+        end
+        if #fallback.items>0 then table.insert(blocks,fallback) end
+        return blocks
+    end
     -- Each original page is shown as a group; subpages become adjacent groups.
     local plannedPages, plannedControls={},{}
     local function renderPage(sub, tab, number, title, side, seen)
@@ -5909,11 +6000,21 @@ local function buildNeverloseBridge()
         destinations[number]={tab=tab,sub=sub}
         local page=State.Pages[number]
         if not page then return end
+        local blocks=presentation(number,page.items)
         local height, count = 42, 0
         for _,d in ipairs(page.items) do
             if d.type~="page" then
                 local h=({slider=36,textfield=42,toggle=19,colorpicker=18,invoke=25,label=14,separator=1})[d.type] or 16
                 height+=h+10; count+=1
+            end
+        end
+        if blocks then
+            for _,d in ipairs(page.items) do
+                if d.type=="label" then height-=24
+                elseif d.type=="separator" then height-=11 end
+            end
+            for _,block in ipairs(blocks) do
+                if #block.items>0 then height+=42 end
             end
         end
         if count>0 then
@@ -5956,8 +6057,18 @@ local function buildNeverloseBridge()
                 end
             end
             table.insert(sub.PendingGroups,function()
-            local group=sub:AddGroup(groupTitle,nil,side,math.max(110,height))
-            for i,d in ipairs(page.items) do makeControl(group,number,i,d) end
+            local group=sub:AddGroup(groupTitle,blocks and icons.pallet or nil,side,math.max(110,height))
+            if blocks then
+                for _,block in ipairs(blocks) do
+                    if #block.items>0 then
+                        local spec=block.spec
+                        group:AddSection(spec.title,spec.desc,spec.icon)
+                        for _,item in ipairs(block.items) do makeControl(group,number,item.index,item.def) end
+                    end
+                end
+            else
+                for i,d in ipairs(page.items) do makeControl(group,number,i,d) end
+            end
             if #entries>0 then
                 if number~=2 then
                     group:AddButton({Name="Resetar customizacoes",Callback=function()

@@ -4997,6 +4997,75 @@ addPage(2, {
 })
 end
 
+-- Independent gamma preview: exact 16-bit RGB ramp calculation, local approximation.
+-- Roblox does not expose SetDeviceGammaRamp or a programmable display LUT.
+do
+    local cfg={enabled=false,gamma=1.37,red=1,green=1,blue=1}
+    local effect
+    local ramp={table.create(256),table.create(256),table.create(256)}
+    local function rebuildRamp()
+        local inv=1/cfg.gamma
+        for i=0,255 do
+            local curve=(i/255)^inv*65535
+            ramp[1][i+1]=math.clamp(math.floor(curve*cfg.red+0.5),0,65535)
+            ramp[2][i+1]=math.clamp(math.floor(curve*cfg.green+0.5),0,65535)
+            ramp[3][i+1]=math.clamp(math.floor(curve*cfg.blue+0.5),0,65535)
+        end
+    end
+    local function apply()
+        if not cfg.enabled then
+            if effect then effect.Enabled=false end
+            return
+        end
+        rebuildRamp()
+        -- Fit an affine approximation to the dominant channel of the exact ramp.
+        -- The native ColorCorrectionEffect cannot reproduce a nonlinear LUT.
+        local sumY,sumXY=0,0
+        for i=0,255 do
+            local x=i/255
+            local y=math.max(ramp[1][i+1],ramp[2][i+1],ramp[3][i+1])/65535
+            sumY=sumY+y
+            sumXY=sumXY+x*y
+        end
+        local meanY=sumY/256
+        local slope=(sumXY/256-0.5*meanY)/(257/(12*255))
+        local mid=math.max(ramp[1][129],ramp[2][129],ramp[3][129],1)
+        if not effect then
+            effect=Instance.new("ColorCorrectionEffect")
+            effect.Name="WessH_WindowsGammaPreview"
+            effect.Enabled=false
+            effect.Parent=Lighting
+        end
+        effect.Saturation=0
+        effect.Contrast=math.clamp(slope-1,-1,1)
+        effect.Brightness=math.clamp(meanY-0.5,-1,1)
+        effect.TintColor=Color3.new(ramp[1][129]/mid,ramp[2][129]/mid,ramp[3][129]/mid)
+        effect.Enabled=true
+    end
+    local function setEnabled(v)
+        cfg.enabled=v==true
+        apply()
+    end
+    local function setValue(key,value,lo,hi,default)
+        local n=tonumber(value)
+        if not n or n~=n then n=default end
+        cfg[key]=math.clamp(n,lo,hi)
+        apply()
+    end
+    addPage(35,{
+        {type="label",title="GAMMA - PREVIA LOCAL"},
+        {type="label",title="Nao calibra o monitor Windows."},
+        {type="toggle",title="Enable Gamma Preview",isOn=false,callback=setEnabled},
+        {type="slider",title="Gamma",defaultValue=1.37,minValue=0.5,maxValue=3,isFloating=true,callback=function(v) setValue("gamma",v,0.5,3,1.37) end},
+        {type="slider",title="Red Gain",defaultValue=1,minValue=0.5,maxValue=1.5,isFloating=true,callback=function(v) setValue("red",v,0.5,1.5,1) end},
+        {type="slider",title="Green Gain",defaultValue=1,minValue=0.5,maxValue=1.5,isFloating=true,callback=function(v) setValue("green",v,0.5,1.5,1) end},
+        {type="slider",title="Blue Gain",defaultValue=1,minValue=0.5,maxValue=1.5,isFloating=true,callback=function(v) setValue("blue",v,0.5,1.5,1) end},
+    })
+    screenGui.Destroying:Connect(function()
+        if effect then effect:Destroy(); effect=nil end
+    end)
+end
+
 addPage(3, {
     {type="textfield", title="Spectate Player", description="Digite o nome exato do jogador.", defaultValue=""},
     {type="invoke", title="Start Spectate", callback=function() local item=_G.XelahotUI and _G.XelahotUI.getItem("Spectate Player"); setSpectate(item and item.getValue and item.getValue() or "") end},
@@ -5134,6 +5203,12 @@ local function loadConfig(name, defaults)
                 if d.type=="colorpicker" then savedUI[key]=colorToArray(d.defaultColor)
                 elseif d.type=="toggle" then savedUI[key]=d.isOn==true
                 else savedUI[key]=d.defaultValue end
+            end
+        end
+        for _,key in ipairs({"35:Enable Gamma Preview","35:Gamma","35:Red Gain","35:Green Gain","35:Blue Gain"}) do
+            local d=defs[key]
+            if savedUI[key]==nil and d then
+                if d.type=="toggle" then savedUI[key]=false else savedUI[key]=d.defaultValue end
             end
         end
         for _,key in ipairs({"2:Contrast","2:Brightness","2:Saturation","2:Hue Filter","2:Filter Opacity","15:Blackfog Density"}) do
@@ -5768,7 +5843,7 @@ do
     addPage(1,{
         label("GAME"),nav("ESP Players",10,"eye"),nav("ESP Objects",20,"box"),nav("Timers",6,"timer"),nav("Progress",22,"chart"),nav("Danger Settings",7,"settings"),nav("Rope Settings",8,"settings"),
         {type="separator"},label("ADVANCED"),nav("Performance",23,"chart"),nav("Camera",24,"camera"),nav("Movement / TP",28,"settings"),nav("Lighting",25,"light"),nav("Audio",26,"audio"),nav("Visual",16,"eye"),nav("HUD / Crosshair",29,"monitor"),
-        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Color Calibrator",2,"monitor"),nav("Profiles",14,"folder"),
+        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Color Calibrator",2,"monitor"),nav("Gamma Preview",35,"monitor"),nav("Profiles",14,"folder"),
     })
         -- Validate every navigation destination before rendering.
         for n, page in pairs(State.Pages) do
@@ -5884,7 +5959,7 @@ local function buildNeverloseBridge()
             return (number==16 or number==17 or number==23 or number==27) and d.defaultValue~=nil
         end
         if d.type=="toggle" then
-            return number==2 or number==9 or number==11 or number==18 or number==19 or number==21 or number==27 or number==31 or number==32 or number==33 or number==34
+            return number==2 or number==9 or number==11 or number==18 or number==19 or number==21 or number==27 or number==31 or number==32 or number==33 or number==34 or number==35
         end
         return false
     end
@@ -6027,7 +6102,7 @@ local function buildNeverloseBridge()
             end
             if #entries>0 and number~=2 then height+=35 end
             if number==27 then height+=35 end
-            local groupTitle=({[2]="Color Calibrator",[11]="Player ESP",[19]="Door ESP"})[number] or title
+            local groupTitle=({[2]="Color Calibrator",[11]="Player ESP",[19]="Door ESP",[35]="Windows Gamma - Preview"})[number] or title
             -- Register values and logical controls before creating any widgets.
             for i,d in ipairs(page.items) do
                 local key=keyFor(number,i,d)
@@ -6102,6 +6177,7 @@ local function buildNeverloseBridge()
         }},
         {category="SETTINGS",entries={
             {"Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
+            {"Gamma",icons.pallet,{{"Gamma Preview",35}}},
         }},
     }
     for _,category in ipairs(layout) do

@@ -2700,19 +2700,6 @@ local NoFogConnection = nil
 local blackFog = {enabled=false, records={}, signals={}, created=nil, queued=false, applying=false, generation=0}
 local fogPreset = {Color=Color3.new(0,0,0), Decay=Color3.new(0,0,0), Density=0.75, Offset=0, Haze=6, Glare=0}
 local queueBlackFogRefresh
--- Gamma adjusts the optical-depth approximation, not the image brightness.
--- Keep the configured density independent from the effective atmosphere.
-local baseFogDensity, baseFogHaze = 0.75, 6
-local fogGammaEnabled, fogGammaValue = false, 1.37
-local function refreshFogGamma()
-    local divisor=fogGammaEnabled and fogGammaValue or 1
-    local density=math.clamp(baseFogDensity/divisor,0,1)
-    local haze=math.clamp(baseFogHaze/divisor,0,10)
-    if fogPreset.Density==density and fogPreset.Haze==haze then return end
-    fogPreset.Density=density
-    fogPreset.Haze=haze
-    queueBlackFogRefresh()
-end
 -- Atmosphere stores numeric properties at engine precision.
 local function fogPropertyMatches(a,b)
     if type(a)=="number" and type(b)=="number" then return math.abs(a-b)<0.00001 end
@@ -2876,7 +2863,7 @@ local function applyAntiLagObject(obj)
         if not AntiLagSaved[obj] then AntiLagSaved[obj]={Enabled=obj.Enabled} end
         obj.Enabled=false
     elseif obj:IsA("PostEffect") then
-        if obj.Name=="WessH_GammaCalibration" then return end
+        if obj.Name=="WessH_GammaCalibration" or obj.Name=="WessH_GammaBrightnessContrast" then return end
         if not AntiLagLightingSaved[obj] then AntiLagLightingSaved[obj]={Enabled=obj.Enabled} end
         obj.Enabled=false
     end
@@ -3055,18 +3042,10 @@ end
         setBlackFogDensity = function(v)
             local percent=math.clamp(math.floor((tonumber(v) or 75)+0.5),0,100)
             State.Values["15:Blackfog Density"]=percent
-            baseFogDensity=percent/100
-            refreshFogGamma()
-        end,
-        setFogGammaEnabled = function(v)
-            fogGammaEnabled=v==true
-            refreshFogGamma()
-        end,
-        setFogGammaValue = function(v)
-            local n=tonumber(v)
-            if not n or n~=n then n=1.37 end
-            fogGammaValue=math.clamp(n,0.5,3)
-            refreshFogGamma()
+            local density=percent/100
+            if fogPreset.Density==density then return end
+            fogPreset.Density=density
+            queueBlackFogRefresh()
         end,
         setAntiLag = setAntiLag,
         setNoLight = setNoLight,
@@ -5023,15 +5002,49 @@ addPage(2, {
 })
 end
 
--- Independent Blackfog gamma approximation: scale atmospheric optical depth.
--- No display LUT, global brightness, contrast, RGB tint or skybox modification.
--- Keep the existing toggle key and Gamma key for profile compatibility.
-addPage(35,{
-    {type="label",title="BLACKFOG GAMMA"},
-    {type="label",title="Ajusta apenas a atmosfera preta."},
-    {type="toggle",title="Enable Gamma Preview",description="Calibra apenas o Blackfog em todas as direcoes. Nao altera o brilho da tela.",isOn=false,callback=AdvancedFeatures.setFogGammaEnabled},
-    {type="slider",title="Gamma",description="1.00 = neblina original. Acima de 1.00 reduz densidade e haze.",defaultValue=1.37,minValue=0.5,maxValue=3,isFloating=true,callback=AdvancedFeatures.setFogGammaValue},
-})
+-- Independent image calibration. Never writes Atmosphere, Fog or Sky properties.
+-- ColorCorrectionEffect approximates gamma; it is not a device gamma ramp.
+do
+    local cfg={enabled=false,gamma=1.37,brightness=0,contrast=0}
+    local effect
+    local function apply()
+        if not cfg.enabled then
+            if effect then effect.Enabled=false end
+            return
+        end
+        if not effect or not effect.Parent then
+            effect=Instance.new("ColorCorrectionEffect")
+            effect.Name="WessH_GammaBrightnessContrast"
+            effect.Enabled=false
+            effect.Saturation=0
+            effect.TintColor=Color3.new(1,1,1)
+            effect.Parent=Lighting
+        end
+        -- Modest midpoint-based approximation, with independent fine tuning.
+        -- Gamma 1.00 and both offsets at zero are neutral.
+        local delta=0.5^(1/cfg.gamma)-0.5
+        effect.Brightness=math.clamp(delta*0.55+cfg.brightness/200,-1,1)
+        effect.Contrast=math.clamp(-delta*0.45+cfg.contrast/100,-1,1)
+        effect.Enabled=true
+    end
+    local function setValue(key,v,lo,hi,default)
+        local n=tonumber(v)
+        if not n or n~=n then n=default end
+        cfg[key]=math.clamp(n,lo,hi)
+        apply()
+    end
+    addPage(35,{
+        {type="label",title="GAMMA CALIBRATOR"},
+        {type="label",title="Brilho e contraste. Nao altera a neblina."},
+        {type="toggle",title="Enable Gamma Preview",description="Ativa apenas o filtro visual de brilho e contraste.",isOn=false,callback=function(v) cfg.enabled=v==true; apply() end},
+        {type="slider",title="Gamma",description="Aproximacao de gama por brilho e contraste. 1.00 = neutro.",defaultValue=1.37,minValue=0.5,maxValue=3,isFloating=true,callback=function(v) setValue("gamma",v,0.5,3,1.37) end},
+        {type="slider",title="Gamma Brightness",description="Ajuste fino de brilho. 0 = sem ajuste adicional.",defaultValue=0,minValue=-100,maxValue=100,callback=function(v) setValue("brightness",v,-100,100,0) end},
+        {type="slider",title="Gamma Contrast",description="Ajuste fino de contraste. 0 = sem ajuste adicional.",defaultValue=0,minValue=-100,maxValue=100,callback=function(v) setValue("contrast",v,-100,100,0) end},
+    })
+    screenGui.Destroying:Connect(function()
+        if effect then effect:Destroy(); effect=nil end
+    end)
+end
 
 addPage(3, {
     {type="textfield", title="Spectate Player", description="Digite o nome exato do jogador.", defaultValue=""},
@@ -5172,7 +5185,7 @@ local function loadConfig(name, defaults)
                 else savedUI[key]=d.defaultValue end
             end
         end
-        for _,key in ipairs({"35:Enable Gamma Preview","35:Gamma"}) do
+        for _,key in ipairs({"35:Enable Gamma Preview","35:Gamma","35:Gamma Brightness","35:Gamma Contrast"}) do
             local d=defs[key]
             if savedUI[key]==nil and d then
                 if d.type=="toggle" then savedUI[key]=false else savedUI[key]=d.defaultValue end
@@ -5810,7 +5823,7 @@ do
     addPage(1,{
         label("GAME"),nav("ESP Players",10,"eye"),nav("ESP Objects",20,"box"),nav("Timers",6,"timer"),nav("Progress",22,"chart"),nav("Danger Settings",7,"settings"),nav("Rope Settings",8,"settings"),
         {type="separator"},label("ADVANCED"),nav("Performance",23,"chart"),nav("Camera",24,"camera"),nav("Movement / TP",28,"settings"),nav("Lighting",25,"light"),nav("Audio",26,"audio"),nav("Visual",16,"eye"),nav("HUD / Crosshair",29,"monitor"),
-        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Color Calibrator",2,"monitor"),nav("Blackfog Gamma",35,"monitor"),nav("Profiles",14,"folder"),
+        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Color Calibrator",2,"monitor"),nav("Gamma Calibrator",35,"monitor"),nav("Profiles",14,"folder"),
     })
         -- Validate every navigation destination before rendering.
         for n, page in pairs(State.Pages) do
@@ -6069,7 +6082,7 @@ local function buildNeverloseBridge()
             end
             if #entries>0 and number~=2 then height+=35 end
             if number==27 then height+=35 end
-            local groupTitle=({[2]="Color Calibrator",[11]="Player ESP",[19]="Door ESP",[35]="Blackfog Gamma"})[number] or title
+            local groupTitle=({[2]="Color Calibrator",[11]="Player ESP",[19]="Door ESP",[35]="Gamma Calibrator"})[number] or title
             -- Register values and logical controls before creating any widgets.
             for i,d in ipairs(page.items) do
                 local key=keyFor(number,i,d)
@@ -6144,7 +6157,7 @@ local function buildNeverloseBridge()
         }},
         {category="SETTINGS",entries={
             {"Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
-            {"Gamma",icons.pallet,{{"Blackfog Gamma",35}}},
+            {"Gamma",icons.pallet,{{"Gamma Calibrator",35}}},
         }},
     }
     for _,category in ipairs(layout) do

@@ -4935,77 +4935,17 @@ addPage(15, {
 })
 
 
-do
--- Color Calibrator: controles de intensidade ampliada, conversao aproximada
--- para ColorCorrectionEffect. Hue Filter e uma tonalizacao, nao rotacao HSL.
-local defaults={contrast=88,brightness=100,saturation=123,hue=0,opacity=100}
-local calibration={enabled=false,contrast=88,brightness=100,saturation=123,hue=0,opacity=100}
-local correction=Lighting:FindFirstChild("WessH_GammaCalibration")
-if not correction or not correction:IsA("ColorCorrectionEffect") then
-    correction=Instance.new("ColorCorrectionEffect")
-    correction.Name="WessH_GammaCalibration"
-    correction.Enabled=false
-    correction.Parent=Lighting
-end
-correction.Enabled=false
-local white=Color3.new(1,1,1)
-local function applyCalibration()
-    if not calibration.enabled then return end
-    local alpha=calibration.opacity/100
-    -- Intensidade ampliada; opacity continua sendo o controle mestre do efeito.
-    correction.Contrast=math.clamp(((calibration.contrast-50)/100)*1.8,-1,2.7)*alpha
-    correction.Brightness=(calibration.brightness/100)*0.5*alpha
-    correction.Saturation=math.clamp((calibration.saturation/100-1)*4,-1,8)*alpha
-    local strength=math.min(math.abs(calibration.hue)/30,1)*0.95
-    local tint=Color3.fromHSV((calibration.hue%360)/360,strength,1)
-    correction.TintColor=white:Lerp(tint,alpha)
-    correction.Enabled=alpha>0
-end
-local function setCalibrationEnabled(enabled)
-    calibration.enabled=enabled==true
-    if calibration.enabled then applyCalibration() else correction.Enabled=false end
-end
-local function adjust(field,value,minimum,maximum)
-    local n=tonumber(value)
-    if not n or n~=n then n=defaults[field] end
-    calibration[field]=math.floor(math.clamp(n,minimum,maximum)+0.5)
-    applyCalibration()
-end
-local function resetCalibration()
-    for field,value in pairs(defaults) do calibration[field]=value end
-    State.Values["2:Contrast"]=defaults.contrast
-    State.Values["2:Brightness"]=defaults.brightness
-    State.Values["2:Saturation"]=defaults.saturation
-    State.Values["2:Hue Filter"]=defaults.hue
-    State.Values["2:Filter Opacity"]=defaults.opacity
-    applyCalibration()
-    if State.SyncControls then State.SyncControls() end
-end
-screenGui.Destroying:Connect(function()
-    setCalibrationEnabled(false)
-    if correction.Parent then correction:Destroy() end
-end)
-
+-- Preserve the existing display/audio settings; the former color filter is retired.
 addPage(2, {
-    {type="label", title="COLOR CALIBRATOR"},
-    {type="toggle", id="Gama ativada", title="Enable Calibrator", description="Ativa o filtro de cores. Inicia desligado.", isOn=false, callback=setCalibrationEnabled},
-    {type="slider", title="Contrast", defaultValue=88,minValue=0,maxValue=200,callback=function(v) adjust("contrast",v,0,200) end},
-    {type="slider", title="Brightness", defaultValue=100,minValue=-100,maxValue=100,callback=function(v) adjust("brightness",v,-100,100) end},
-    {type="slider", title="Saturation", defaultValue=123,minValue=0,maxValue=300,callback=function(v) adjust("saturation",v,0,300) end},
-    {type="slider", title="Hue Filter", description="Tonalizacao aproximada (0 = neutro).", defaultValue=0,minValue=-180,maxValue=180,callback=function(v) adjust("hue",v,-180,180) end},
-    {type="slider", title="Filter Opacity", defaultValue=100,minValue=0,maxValue=100,callback=function(v) adjust("opacity",v,0,100) end},
-    {type="invoke", title="Reset Calibrator", description="Restaura os valores padrao, sem alterar o estado do toggle.", callback=resetCalibration},
-    {type="separator"},
     {type="toggle", title="Status HUD", description="Mostra GameStatus e HP local.", callback=function(v) statusLabel.Visible=v; if v then updateStatusHUD() end end},
     {type="toggle", title="Sound Booster", description="Aumenta o volume local dos sons; restaura ao desligar.", callback=function(v) FeatureState.SoundBoost=v; applySoundBoost(v) end},
     {type="toggle", title="Global Shadows", description="Alterna sombras locais.", isOn=true,callback=function(v) FeatureState.Shadows=v; Lighting.GlobalShadows=v end},
 })
-end
 
 -- Independent image calibration. Never writes Atmosphere, Fog or Sky properties.
 -- ColorCorrectionEffect approximates gamma; it is not a device gamma ramp.
 do
-    local cfg={enabled=false,gamma=1.37,brightness=0,contrast=0}
+    local cfg={enabled=false,gamma=2.34,brightness=47,contrast=56}
     local effect
     local function apply()
         if not cfg.enabled then
@@ -5037,9 +4977,9 @@ do
         {type="label",title="GAMMA CALIBRATOR"},
         {type="label",title="Brilho e contraste. Nao altera a neblina."},
         {type="toggle",title="Enable Gamma Preview",description="Ativa apenas o filtro visual de brilho e contraste.",isOn=false,callback=function(v) cfg.enabled=v==true; apply() end},
-        {type="slider",title="Gamma",description="Aproximacao de gama por brilho e contraste. 1.00 = neutro.",defaultValue=1.37,minValue=0.5,maxValue=3,isFloating=true,callback=function(v) setValue("gamma",v,0.5,3,1.37) end},
-        {type="slider",title="Gamma Brightness",description="Ajuste fino de brilho. 0 = sem ajuste adicional.",defaultValue=0,minValue=-100,maxValue=100,callback=function(v) setValue("brightness",v,-100,100,0) end},
-        {type="slider",title="Gamma Contrast",description="Ajuste fino de contraste. 0 = sem ajuste adicional.",defaultValue=0,minValue=-100,maxValue=100,callback=function(v) setValue("contrast",v,-100,100,0) end},
+        {type="slider",title="Gamma",description="Aproximacao de gama por brilho e contraste. 1.00 = neutro.",defaultValue=2.34,minValue=0.5,maxValue=3,isFloating=true,callback=function(v) setValue("gamma",v,0.5,3,2.34) end},
+        {type="slider",title="Gamma Brightness",description="Ajuste fino de brilho. 0 = sem ajuste adicional.",defaultValue=47,minValue=-100,maxValue=100,callback=function(v) setValue("brightness",v,-100,100,47) end},
+        {type="slider",title="Gamma Contrast",description="Ajuste fino de contraste. 0 = sem ajuste adicional.",defaultValue=56,minValue=-100,maxValue=100,callback=function(v) setValue("contrast",v,-100,100,56) end},
     })
     screenGui.Destroying:Connect(function()
         if effect then effect:Destroy(); effect=nil end
@@ -5118,7 +5058,9 @@ local function buildConfig()
         end
     end
     for key,value in pairs(State.Values) do
-        if typeof(value)=="Color3" then
+        if key=="14:Importar JSON" then
+            -- Clipboard/paste input is transient, never part of a profile.
+        elseif typeof(value)=="Color3" then
             cfg.ui[key]=colorToArray(value)
         elseif type(value)=="boolean" or type(value)=="number" or type(value)=="string" then
             cfg.ui[key]=value
@@ -5126,11 +5068,136 @@ local function buildConfig()
     end
     return cfg
 end
+-- Portable Wess profiles: format identifier, strict schema and explicit import.
+-- The public signature identifies a format, NOT cryptographic authenticity.
+State.ProfileTransfer = (function()
+    local T={signature="WESSH_PROFILE_V3",format="WessHub.Profile",version=3,maxBytes=65536}
+    local function definitions()
+        local defs={}
+        for n,page in pairs(State.Pages) do
+            for i,d in ipairs(page.items) do
+                local key=d.originalKey or (tostring(n)..":"..tostring(d.id or d.title or i))
+                if n~=14 and not d.transient and (d.type=="toggle" or d.type=="slider" or d.type=="colorpicker" or d.type=="textfield") then
+                    defs[key]=d
+                end
+            end
+        end
+        return defs
+    end
+    local function finite(n) return type(n)=="number" and n==n and n~=math.huge and n~=-math.huge end
+    local function valid(d,v)
+        if d.type=="toggle" then return type(v)=="boolean" end
+        if d.type=="slider" then return finite(v) and v>=d.minValue and v<=d.maxValue end
+        if d.type=="textfield" then return type(v)=="string" and #v<=256 and not v:find("%c") end
+        if d.type=="colorpicker" then
+            if type(v)~="table" or #v~=3 then return false end
+            for k,c in pairs(v) do
+                if k~=1 and k~=2 and k~=3 then return false end
+                if not finite(c) or c<0 or c>255 or c%1~=0 then return false end
+            end
+            return finite(v[1]) and finite(v[2]) and finite(v[3])
+        end
+        return false
+    end
+    local function shallowJson(raw)
+        -- Reject excessively nested input before handing it to JSONDecode.
+        local depth,quoted,escaped=0,false,false
+        for i=1,#raw do
+            local c=raw:sub(i,i)
+            if quoted then
+                if escaped then escaped=false elseif c=="\\" then escaped=true elseif c=='"' then quoted=false end
+            elseif c=='"' then quoted=true
+            elseif c=="{" or c=="[" then depth=depth+1; if depth>6 then return false end
+            elseif c=="}" or c=="]" then depth=depth-1; if depth<0 then return false end end
+        end
+        return depth==0 and not quoted
+    end
+    function T.validate(doc)
+        if type(doc)~="table" or doc.format~=T.format or doc.signature~=T.signature or doc.version~=T.version or type(doc.ui)~="table" then return nil,"Formato ou assinatura Wess invalida." end
+        for k in pairs(doc) do
+            if k~="format" and k~="signature" and k~="version" and k~="ui" then return nil,"Campo externo nao permitido." end
+        end
+        local defs,clean,count=definitions(),{},0
+        for k,v in pairs(doc.ui) do
+            local d=defs[k]
+            if not d or not valid(d,v) then return nil,"Campo de configuracao invalido: "..tostring(k):sub(1,80) end
+            clean[k]=v; count=count+1
+        end
+        if count==0 then return nil,"Perfil vazio." end
+        return {format=T.format,signature=T.signature,version=T.version,ui=clean}
+    end
+    function T.parse(raw)
+        if type(raw)~="string" or #raw==0 or #raw>T.maxBytes or not shallowJson(raw) then return nil,"JSON invalido ou maior que 64 KB." end
+        local ok,doc=pcall(function() return HttpService:JSONDecode(raw) end)
+        if not ok or type(doc)~="table" then return nil,"JSON invalido." end
+        return doc
+    end
+    function T.decode(raw)
+        local doc,err=T.parse(raw)
+        if not doc then return nil,err end
+        return T.validate(doc)
+    end
+    function T.snapshot()
+        local cfg=buildConfig()
+        local doc={format=T.format,signature=T.signature,version=T.version,ui={}}
+        for k,d in pairs(definitions()) do
+            local v=cfg.ui[k]
+            if not valid(d,v) then return nil,"Valor atual invalido: "..k end
+            doc.ui[k]=v
+        end
+        local clean,err=T.validate(doc)
+        if not clean then return nil,err end
+        local ok,raw=pcall(function() return HttpService:JSONEncode(clean) end)
+        if not ok or #raw>T.maxBytes then return nil,"Nao foi possivel gerar o JSON." end
+        return raw
+    end
+    function T.export(name)
+        name=safeConfigName(name)
+        if name=="" then notify("Digite um nome para exportar."); return end
+        local raw,err=T.snapshot()
+        if not raw then notify(err); return end
+        State.Values["14:Importar JSON"]=raw
+        local path="FTFX/Exports/"..name..".json"
+        local saved=false
+        if type(writefile)=="function" and type(makefolder)=="function" then
+            saved=pcall(function()
+                if not ensureConfigFolder() then error("Pasta indisponivel") end
+                if type(isfolder)~="function" or not isfolder("FTFX/Exports") then pcall(makefolder,"FTFX/Exports") end
+                writefile(path,raw)
+            end)
+        end
+        local copyFn=type(setclipboard)=="function" and setclipboard or (type(toclipboard)=="function" and toclipboard or nil)
+        local copied=false
+        if copyFn then local ok,result=pcall(copyFn,raw); copied=ok and result~=false end
+        notify((saved and ("JSON salvo em "..path) or "Nao foi possivel gravar o JSON")..(copied and " | Copiado ao clipboard." or " | Clipboard indisponivel."))
+    end
+    function T.import(name,raw)
+        name=safeConfigName(name)
+        if name=="" then notify("Digite um nome para o perfil importado."); return nil end
+        if raw==nil or raw=="" then
+            if type(getclipboard)=="function" then local ok,v=pcall(getclipboard); if ok then raw=v end end
+        end
+        local doc,err=T.decode(raw)
+        if not doc then notify(err); return nil end
+        if type(writefile)~="function" or type(isfile)~="function" or not ensureConfigFolder() then notify("Executor sem suporte a arquivos."); return nil end
+        local path=configPath(name)
+        local checked,exists=pcall(isfile,path)
+        if not checked or exists then notify("Escolha um nome novo para nao sobrescrever um perfil."); return nil end
+        local ok=pcall(function() writefile(path,HttpService:JSONEncode(doc)) end)
+        if not ok then notify("Falha ao gravar perfil importado."); return nil end
+        notify("Perfil importado e validado. Clique Carregar perfil para aplicar.")
+        return name
+    end
+    return T
+end)()
+
 local function saveConfig(name)
     name=safeConfigName(name)
     if name=="" then notify("Digite um nome para o perfil."); return end
     if type(writefile)~="function" or not ensureConfigFolder() then notify("Este executor não permite gravar arquivos."); return end
-    local ok,err=pcall(function() writefile(configPath(name),HttpService:JSONEncode(buildConfig())) end)
+    local raw,err=State.ProfileTransfer.snapshot()
+    if not raw then notify(err); return end
+    local ok,err=pcall(function() writefile(configPath(name),raw) end)
     notify(ok and ("Perfil '"..name.."' salvo.") or ("Falha ao salvar: "..tostring(err)))
 end
 local function listConfigs()
@@ -5154,9 +5221,64 @@ local function loadConfig(name, defaults)
     else
     name=safeConfigName(name)
     if name=="" or type(readfile)~="function" or type(isfile)~="function" or not isfile(configPath(name)) then notify("Perfil não encontrado. Confira o nome."); return end
-    local ok,decoded=pcall(function() return HttpService:JSONDecode(readfile(configPath(name))) end)
-    if not ok or type(decoded)~="table" then notify("Arquivo de perfil inválido."); return end
-    cfg=decoded
+    local ok,raw=pcall(readfile,configPath(name))
+    if not ok or type(raw)~="string" or #raw>State.ProfileTransfer.maxBytes then notify("Arquivo de perfil invalido."); return end
+    local decoded,parseErr=State.ProfileTransfer.parse(raw)
+    if not decoded then notify(parseErr); return end
+    if decoded.version==3 or decoded.format~=nil or decoded.signature~=nil then
+        local doc,err=State.ProfileTransfer.validate(decoded)
+        if not doc then notify(err); return end
+        cfg={ui=doc.ui}
+    else
+        if decoded.version~=2 then notify("Versao de perfil nao reconhecida."); return end
+        -- Preserve old local profiles, but reject invalid legacy field types before applying.
+        local validLegacy,cleanLegacy=pcall(function()
+            local clean={ui={}}
+            local function scalar(value,original)
+                if typeof(original)=="Color3" then
+                    assert(type(value)=="table" and #value==3)
+                    for k,c in pairs(value) do assert((k==1 or k==2 or k==3) and type(c)=="number" and c>=0 and c<=255 and c%1==0) end
+                    return value
+                end
+                assert(type(value)==type(original))
+                if type(value)=="number" then assert(value==value and math.abs(value)<=1000000) end
+                if type(value)=="string" then assert(#value<=256 and not value:find("%c")) end
+                return value
+            end
+            local function section(values,original)
+                if values==nil then return {} end
+                assert(type(values)=="table")
+                local result={}
+                for k,v in pairs(values) do if original[k]~=nil then result[k]=scalar(v,original[k]) end end
+                return result
+            end
+            clean.timers=section(decoded.timers,TimerSettings)
+            clean.esp=section(decoded.esp,ESPConfig)
+            clean.features=section(decoded.features,FeatureState)
+            clean.getup=section(decoded.getup,GetupTimerSettings)
+            clean.movement=section(decoded.movement,{Speed=CurrentSpeed,Jump=CurrentJump})
+            clean.crosshair=section(decoded.crosshair,{Size=CrosshairSize,Gap=CrosshairGap,Thickness=CrosshairThickness})
+            clean.progress={}
+            if decoded.progress~=nil then
+                assert(type(decoded.progress)=="table")
+                for k,v in pairs(decoded.progress) do if ProgressStyle[k] then clean.progress[k]=section(v,ProgressStyle[k]) end end
+            end
+            if decoded.ui~=nil then
+                assert(type(decoded.ui)=="table")
+                -- Unknown keys of retired controls are ignored, not executed.
+                for k,v in pairs(decoded.ui) do
+                    if type(k)=="string" and k~="14:Importar JSON" and #k<=200 then
+                        local vt=type(v)
+                        if vt=="boolean" or (vt=="number" and v==v and math.abs(v)<=1000000) or (vt=="string" and #v<=256 and not v:find("%c")) then clean.ui[k]=v
+                        elseif vt=="table" then clean.ui[k]=scalar(v,Color3.new(1,1,1)) end
+                    end
+                end
+            end
+            return clean
+        end)
+        if not validLegacy then notify("Perfil antigo invalido."); return end
+        cfg=cleanLegacy
+    end
     end
     for k,v in pairs(cfg.timers or {}) do if TimerSettings[k]~=nil then TimerSettings[k]=v end end
     for k,v in pairs(cfg.esp or {}) do if ESPConfig[k]~=nil then ESPConfig[k]=typeof(ESPConfig[k])=="Color3" and arrayToColor(v,ESPConfig[k]) or v end end
@@ -5191,12 +5313,12 @@ local function loadConfig(name, defaults)
                 if d.type=="toggle" then savedUI[key]=false else savedUI[key]=d.defaultValue end
             end
         end
-        for _,key in ipairs({"2:Contrast","2:Brightness","2:Saturation","2:Hue Filter","2:Filter Opacity","15:Blackfog Density"}) do
+        for _,key in ipairs({"15:Blackfog Density"}) do
             if savedUI[key]==nil and defs[key] then savedUI[key]=defs[key].defaultValue end
         end
         for key,value in pairs(savedUI) do
             local d=defs[key]
-            if d and (d.type=="toggle" or d.type=="slider" or d.type=="textfield" or d.type=="colorpicker") then
+            if d and not d.transient and (d.type=="toggle" or d.type=="slider" or d.type=="textfield" or d.type=="colorpicker") then
                 local v=value
                 if d.type=="colorpicker" then v=arrayToColor(value, d.defaultColor or Color3.new(1,1,1))
                 elseif d.type=="toggle" then v=value==true
@@ -5289,6 +5411,17 @@ addPage(14, {
     {type="invoke", title="Sobrescrever perfil", callback=function() local item=_G.XelahotUI and _G.XelahotUI.getItem("Nome do perfil"); overwriteConfig(item and item.getValue and item.getValue() or "") end},
     {type="invoke", title="Excluir perfil", callback=function() local item=_G.XelahotUI and _G.XelahotUI.getItem("Nome do perfil"); local name=item and item.getValue and item.getValue() or ""; deleteConfig(name); if safeConfigName(name)==selectedProfile then selectedProfile=nil end end},
     {type="invoke", title="Lista de Perfis", description="Abre uma janela para selecionar o perfil que será carregado.", callback=openProfileListPopup},
+    {type="separator"}, {type="label", title="EXPORTAR / IMPORTAR JSON"},
+    {type="invoke", title="Exportar configuracao", description="Salva JSON e copia para o clipboard.", callback=function()
+        State.ProfileTransfer.export(State.Values["14:Nome do perfil"] or "Default")
+    end},
+    {type="textfield", title="Importar JSON", description="Cole o JSON aqui ou deixe vazio para ler o clipboard.", defaultValue="", transient=true},
+    {type="invoke", title="Importar configuracao", description="Valida e salva com o nome acima; nao aplica automaticamente.", callback=function()
+        local raw=State.Values["14:Importar JSON"]
+        State.Values["14:Importar JSON"]=""
+        local name=State.ProfileTransfer.import(State.Values["14:Nome do perfil"] or "",raw)
+        if name then selectedProfile=name end
+    end},
     {type="invoke", title="Atualizar lista de perfis", description="Mostra os nomes dos arquivos salvos na pasta FTFX/Configs.", callback=function() local names=listConfigs(); notify(#names>0 and ("Perfis: "..table.concat(names,", ")) or "Nenhum perfil salvo encontrado.") end},
 })
 
@@ -5817,13 +5950,14 @@ do
     addPage(25,append(take(15,titles("Nofog","Blackfog","Blackfog Density","Nolight")),take(2,titles("Global Shadows"))))
     addPage(26,append(take(6,titles("Passos + Som do Pulo")),take(2,titles("Sound Booster"))))
     addPage(27,take(1,function(d) return d.type~="page" end))
-    addPage(2,take(2,titles("Enable Calibrator","Contrast","Brightness","Saturation","Hue Filter","Filter Opacity","Reset Calibrator")))
+    addPage(2,take(35,function(d) return true end))
+    State.Pages[35]=nil
     addPage(28,append(take(15,titles("TP")),old[4]))
     addPage(29,append(take(2,titles("Status HUD")),old[5]))
     addPage(1,{
         label("GAME"),nav("ESP Players",10,"eye"),nav("ESP Objects",20,"box"),nav("Timers",6,"timer"),nav("Progress",22,"chart"),nav("Danger Settings",7,"settings"),nav("Rope Settings",8,"settings"),
         {type="separator"},label("ADVANCED"),nav("Performance",23,"chart"),nav("Camera",24,"camera"),nav("Movement / TP",28,"settings"),nav("Lighting",25,"light"),nav("Audio",26,"audio"),nav("Visual",16,"eye"),nav("HUD / Crosshair",29,"monitor"),
-        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Color Calibrator",2,"monitor"),nav("Gamma Calibrator",35,"monitor"),nav("Profiles",14,"folder"),
+        {type="separator"},label("SETTINGS"),nav("UI Customization",27,"settings"),nav("Gamma Calibrator",2,"monitor"),nav("Profiles",14,"folder"),
     })
         -- Validate every navigation destination before rendering.
         for n, page in pairs(State.Pages) do
@@ -6021,8 +6155,7 @@ local function buildNeverloseBridge()
             section("Controles","Tecla de abrir e fechar.",icons.mouse,any),
         },
         [2]={
-            section("Calibracao","Ativacao e ajustes de imagem.",icons.pallet,function(t) return t=="Enable Calibrator" or t=="Contrast" or t=="Brightness" or t=="Saturation" end),
-            section("Filtro","Tonalidade e intensidade.",icons.crosshairs,any),
+            section("Gamma","Brilho e contraste sem alterar a neblina.",icons.pallet,any),
         },
         [16]={
             section("Meu visual","Aparencia local do perfil.",icons.user,function(t) return not contains(t,"jogador") end),
@@ -6082,7 +6215,7 @@ local function buildNeverloseBridge()
             end
             if #entries>0 and number~=2 then height+=35 end
             if number==27 then height+=35 end
-            local groupTitle=({[2]="Color Calibrator",[11]="Player ESP",[19]="Door ESP",[35]="Gamma Calibrator"})[number] or title
+            local groupTitle=({[2]="Gamma Calibrator",[11]="Player ESP",[19]="Door ESP",[35]="Gamma Calibrator"})[number] or title
             -- Register values and logical controls before creating any widgets.
             for i,d in ipairs(page.items) do
                 local key=keyFor(number,i,d)
@@ -6152,12 +6285,11 @@ local function buildNeverloseBridge()
         }},
         {category="ADVANCED", entries={
             {"Advanced",icons.code,{{"Performance",23},{"Camera",24},{"Movement",28}}},
-            {"World",icons.pallet,{{"Lighting",25},{"Audio",26},{"Display",2}}},
+            {"World",icons.pallet,{{"Lighting",25},{"Audio",26},{"Gamma Calibrator",2}}},
             {"Visual",icons.ghost,{{"Nick / Level",16},{"HUD",29}}},
         }},
         {category="SETTINGS",entries={
             {"Settings",icons.save,{{"Interface",27},{"Profiles",14}}},
-            {"Gamma",icons.pallet,{{"Gamma Calibrator",35}}},
         }},
     }
     for _,category in ipairs(layout) do
